@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="GIMPX — editor de imágenes y texturas: capas, máscaras, filtros, selecciones y mapas PBR, todo en el navegador.">
+<title>GIMPX — Image &amp; Texture Editor</title>
+
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b1218'/><path d='M8 22 L15 9 L20 18 L23 14 L26 22 Z' fill='%238fd8e8'/><circle cx='11' cy='10' r='2.5' fill='%23ffc478'/></svg>">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ========================================================== ICON SPRITE -->
+<svg id="icon-sprite" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></symbol>
+  <symbol id="i-marquee" viewBox="0 0 24 24"><path d="M3 6V4h3M21 6V4h-3M3 18v2h3M21 18v2h-3M10 4h4M10 20h4M4 10v4M20 10v4"/></symbol>
+  <symbol id="i-ellipse" viewBox="0 0 24 24"><path d="M12 4c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8-3.6-8-8-8z" stroke-dasharray="3 2.5"/></symbol>
+  <symbol id="i-lasso" viewBox="0 0 24 24"><path d="M12 4c4.4 0 8 2.7 8 6s-3.6 6-8 6c-1.6 0-3.1-.35-4.3-.96M7.7 15c-1.1-.9-1.7-2-1.7-3.2M7.4 15.2c.5 1.6.2 3-.9 3.9-.9.7-1.9.5-2.2-.4-.3-.9.3-1.8 1.3-2.1"/></symbol>
+  <symbol id="i-poly" viewBox="0 0 24 24"><path d="M4 8l6-4 10 5-4 9-9-1z"/><circle cx="4" cy="8" r="1.6" fill="currentColor" stroke="none"/><circle cx="20" cy="9" r="1.6" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="1.6" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="M4 20l9-9M14.5 9.5l1.8-1.8M8 4l.9 2.2L11 7l-2.1.9L8 10l-.9-2.1L5 7l2.1-.8zM18 4l.6 1.5L20 6l-1.4.6L18 8l-.6-1.4L16 6l1.4-.5zM19 13l.7 1.7L21 15l-1.3.6L19 17l-.6-1.4L17 15l1.4-.6z"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/></symbol>
+  <symbol id="i-transform" viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path d="M3 3h4v4H3zM17 3h4v4h-4zM3 17h4v4H3zM17 17h4v4h-4z" fill="currentColor" stroke="none" opacity=".85"/></symbol>
+  <symbol id="i-picker" viewBox="0 0 24 24"><path d="M18.5 3.5a2.1 2.1 0 0 1 3 3L18 10l-1.5-1.5-2 2-2-2 2-2L13 5zM12.5 8.5 4 17v3h3l8.5-8.5"/></symbol>
+  <symbol id="i-bucket" viewBox="0 0 24 24"><path d="M9 3l9 9-7.5 7.5a2 2 0 0 1-2.8 0L3 15a2 2 0 0 1 0-2.8zM4.2 12.8h13M20 15s2 2.6 2 4a2 2 0 1 1-4 0c0-1.4 2-4 2-4z"/></symbol>
+  <symbol id="i-gradient" viewBox="0 0 24 24"><path d="M3 4h18v16H3z"/><path d="M4 19h16V5z" fill="currentColor" stroke="none" opacity=".35"/><path d="M4 19h16v-4H4z" fill="currentColor" stroke="none" opacity=".55"/></symbol>
+  <symbol id="i-brush" viewBox="0 0 24 24"><path d="M15.5 3.5a2.1 2.1 0 0 1 3 3L12 13l-3-3zM9 10l-1.6 3.4a3 3 0 1 0 4.2 4.2L15 16"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4.5 1.5L5 15z"/><path d="M14 6l4 4"/></symbol>
+  <symbol id="i-airbrush" viewBox="0 0 24 24"><path d="M13 4h6v6h-6zM13 7H8.5a2 2 0 0 0-2 2v11h5V9M19 13a2 2 0 1 0 0 .01M21.5 16a1 1 0 1 0 0 .01M18 18.5a1 1 0 1 0 0 .01"/></symbol>
+  <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M8 20H4l-1-3 11-11a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3l-7 7zM11.5 7.5l5 5M20 20h-9"/></symbol>
+  <symbol id="i-clone" viewBox="0 0 24 24"><path d="M9 3h9a2 2 0 0 1 2 2v9M6 7h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><path d="M10.5 13.5h0" stroke-width="3"/></symbol>
+  <symbol id="i-heal" viewBox="0 0 24 24"><path d="M11 3h2a1 1 0 0 1 1 1v4h4a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-4v4a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-4H6a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h4V4a1 1 0 0 1 1-1z"/></symbol>
+  <symbol id="i-smudge" viewBox="0 0 24 24"><path d="M12 3s5 5.5 5 9a5 5 0 0 1-10 0c0-3.5 5-9 5-9z"/><path d="M9.5 12.5c0 2 1.1 3 2.5 3"/></symbol>
+  <symbol id="i-blur" viewBox="0 0 24 24"><path d="M12 3c3.5 4 6 7 6 9.6A6 6 0 0 1 6 12.6C6 10 8.5 7 12 3z" stroke-dasharray="2.5 2"/><path d="M12 8v8"/></symbol>
+  <symbol id="i-dodge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/></symbol>
+  <symbol id="i-shape" viewBox="0 0 24 24"><path d="M3 3h8v8H3zM17 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 21l-4-7h8z"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 6V4h16v2M12 4v16M9 20h6"/></symbol>
+  <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21M8 10.5h5M10.5 8v5"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11m0-.5V4.5a1.5 1.5 0 0 1 3 0V11m0-.5V6.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L4.6 15a1.6 1.6 0 0 1 2.6-1.8L9 15V8.5a1.5 1.5 0 0 1 0-.1"/></symbol>
+
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.7"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.5 6.1A9.6 9.6 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17 17 0 0 1-3.2 4M6.3 8.3A16.6 16.6 0 0 0 2 12s3.6 6.5 10 6.5c1.3 0 2.5-.2 3.6-.6M10.2 10.2a2.7 2.7 0 0 0 3.6 3.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-mask" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16" /><path d="M3 4h9v16H3z" fill="currentColor" stroke="none" opacity=".4"/></symbol>
+  <symbol id="i-merge" viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4M4 17h16M4 21h16"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M4 8h11a5 5 0 0 1 0 10h-6M4 8l4-4M4 8l4 4"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M20 8H9a5 5 0 0 0 0 10h6M20 8l-4-4M20 8l-4 4"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 4h13l3 3v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1M3 9h18l-2 9a2 2 0 0 1-2 1.6H6A2 2 0 0 1 4 18z"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="i-new" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M12 11v6M9 14h6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.5 1.5M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1.5-1.5"/></symbol>
+  <symbol id="i-fx" viewBox="0 0 24 24"><path d="M5 20V9a4 4 0 0 1 4-4h1M4 12h6M14 9l6 10M20 9l-6 10"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4v12M3 12l4 4 4-4M17 20V8M13 12l4-4 4 4"/></symbol>
+  <symbol id="i-tile" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5"/><rect x="13.5" y="3" width="7.5" height="7.5"/><rect x="3" y="13.5" width="7.5" height="7.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5"/></symbol>
+  <symbol id="i-normal" viewBox="0 0 24 24"><path d="M3 20l6-11 4 6 3-4 5 9z"/><path d="M12 3v4M12 3l-1.5 1.5M12 3l1.5 1.5"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.8 21 7.4v9.2L12 21.2 3 16.6V7.4z"/><path d="M3 7.4 12 12l9-4.6M12 12v9.2"/></symbol>
+  <symbol id="i-hist" viewBox="0 0 24 24"><path d="M4 20V11M8.5 20V5M13 20v-6M17.5 20V8M21 20H3"/></symbol>
+  <symbol id="i-nav" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5 13 13l-4.5 2.5L11 11z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12.5 12 17.5l9-5M3 16.5 12 21.5l9-5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5.5l3.5 2"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-1.8s-.7-1.2-.7-2c0-.8.6-1.4 1.5-1.4H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2" fill="currentColor" stroke="none"/><circle cx="10" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="7.5" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v4h-4"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.6M12 17.2h0" stroke-width="2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6-1.3A3.8 3.8 0 0 1 18 18z"/></symbol>
+</defs></svg>
+
+<!-- ================================================================= APP -->
+<div id="app">
+
+  <!-- ------------------------------------------------------- MENU BAR -->
+  <header id="menubar">
+    <div class="brand"><svg class="ico ico--brand"><use href="#i-cube"></use></svg><b>GIMPX</b></div>
+    <nav id="menus" class="menus" role="menubar"></nav>
+    <div class="flex-spacer"></div>
+    <div id="quickbar" class="quickbar"></div>
+  </header>
+
+  <!-- ---------------------------------------------------- OPTIONS BAR -->
+  <div id="optionsbar" class="optionsbar" aria-label="Opciones de herramienta"></div>
+
+  <!-- ------------------------------------------------------ WORKSPACE -->
+  <div id="workspace">
+
+    <aside id="toolbox" aria-label="Herramientas">
+      <div id="tool-grid" class="tool-grid" role="toolbar"></div>
+      <div id="color-well" class="color-well">
+        <button id="swatch-fg" class="swatch swatch--fg" title="Color de frente (X para intercambiar)"></button>
+        <button id="swatch-bg" class="swatch swatch--bg" title="Color de fondo"></button>
+        <button id="swatch-swap" class="mini-btn swatch-swap" title="Intercambiar (X)"><svg class="ico ico--sm"><use href="#i-swap"></use></svg></button>
+        <button id="swatch-reset" class="mini-btn swatch-reset" title="Restablecer negro/blanco (D)"></button>
+      </div>
+      <div id="brush-preview" class="brush-preview" title="Punta del pincel"></div>
+    </aside>
+
+    <main id="stage">
+      <div id="doctabs" class="doctabs" role="tablist"></div>
+      <div id="canvas-area">
+        <div id="ruler-corner" class="ruler-corner" title="Alternar reglas"></div>
+        <canvas id="ruler-h" class="ruler ruler--h"></canvas>
+        <canvas id="ruler-v" class="ruler ruler--v"></canvas>
+        <div id="viewport" tabindex="0">
+          <canvas id="view"></canvas>
+          <div id="overlay" class="overlay"></div>
+          <div id="drop-hint" class="drop-hint" hidden>
+            <svg class="ico ico--xl"><use href="#i-open"></use></svg>
+            <span>Suelta imágenes aquí para abrirlas</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside id="dock" aria-label="Paneles">
+      <section class="dock-panel" data-panel="color">
+        <header class="dock-head"><svg class="ico ico--sm"><use href="#i-palette"></use></svg><span>Color</span><button class="dock-collapse" title="Plegar"><svg class="ico ico--sm"><use href="#i-chev-d"></use></svg></button></header>
+        <div class="dock-tabs" data-tabs="color">
+          <button class="dock-tab active" data-tab="picker">Selector</button>
+          <button class="dock-tab" data-tab="swatches">Muestras</button>
+          <button class="dock-tab" data-tab="gradients">Degradados</button>
+        </div>
+        <div class="dock-body" id="panel-color"></div>
+      </section>
+
+      <section class="dock-panel" data-panel="nav">
+        <header class="dock-head"><svg class="ico ico--sm"><use href="#i-nav"></use></svg><span>Navegador</span><button class="dock-collapse" title="Plegar"><svg class="ico ico--sm"><use href="#i-chev-d"></use></svg></button></header>
+        <div class="dock-tabs" data-tabs="nav">
+          <button class="dock-tab active" data-tab="navigator">Vista</button>
+          <button class="dock-tab" data-tab="histogram">Histograma</button>
+          <button class="dock-tab" data-tab="tile">Mosaico</button>
+        </div>
+        <div class="dock-body" id="panel-nav"></div>
+      </section>
+
+      <section class="dock-panel dock-panel--grow" data-panel="layers">
+        <header class="dock-head"><svg class="ico ico--sm"><use href="#i-layers"></use></svg><span>Capas</span><button class="dock-collapse" title="Plegar"><svg class="ico ico--sm"><use href="#i-chev-d"></use></svg></button></header>
+        <div class="dock-body dock-body--flex" id="panel-layers"></div>
+      </section>
+
+      <section class="dock-panel" data-panel="history">
+        <header class="dock-head"><svg class="ico ico--sm"><use href="#i-clock"></use></svg><span>Historial</span><button class="dock-collapse" title="Plegar"><svg class="ico ico--sm"><use href="#i-chev-d"></use></svg></button></header>
+        <div class="dock-body dock-body--scroll" id="panel-history"></div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- ------------------------------------------------------ STATUS BAR -->
+  <footer id="statusbar"></footer>
+</div>
+
+<!-- ============================================================ OVERLAYS -->
+<div id="dialog-root"></div>
+<div id="menu-root"></div>
+<div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+<input type="file" id="file-input" accept="image/*" multiple hidden>
+<input type="file" id="project-input" accept=".gimpx,application/json" hidden>
+
+<noscript>
+  <div class="noscript">GIMPX necesita JavaScript activado.</div>
+</noscript>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

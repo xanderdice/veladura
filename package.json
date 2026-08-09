@@ -1,0 +1,26 @@
+{
+  "name": "gimpx",
+  "version": "1.0.0",
+  "description": "GIMPX — image & texture editor for the browser. GIMP's pipeline, Photoshop's ergonomics, Paint.NET's speed.",
+  "type": "module",
+  "main": "public/server.js",
+  "scripts": {
+    "start": "node public/server.js",
+    "dev": "node public/server.js --port 5173 --open",
+    "check": "node public/selftest.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "image-editor",
+    "texture",
+    "canvas",
+    "pbr",
+    "normal-map",
+    "gimp",
+    "photoshop"
+  ],
+  "license": "MIT",
+  "private": true
+}
