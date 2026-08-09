@@ -3,10 +3,14 @@
  * GIMPX — servidor local completo
  *
  * Sirve esta misma carpeta y expone la API JSON respaldada por `workspace/`.
- * Sin dependencias a propósito: `npm start` funciona en un clon recién hecho
- * aunque no haya red.
+ * Sin dependencias a propósito: este archivo funciona en un clon recién hecho
+ * aunque no haya red, y se puede arrancar solo con `npm run dev`.
+ *
+ * Con `--root` sirve cualquier otra carpeta sin API, que es como se comprueba
+ * en local el build de la web estática antes de subirlo.
  *
  *   node public/server.js [--port 5173] [--host 127.0.0.1] [--open]
+ *                         [--root dist/web] [--no-api]
  *
  * Secciones (en orden):
  *   ayudantes HTTP · tipos MIME · estáticos · proyectos · exportaciones ·
@@ -168,21 +172,29 @@ function contain(root, requestPath) {
 }
 
 /**
- * @returns {Promise<boolean>} true when the request was answered.
+ * Las herramientas viven en la misma carpeta que sirve el servidor, así que su
+ * código sería descargable. No forman parte de la aplicación que corre el
+ * navegador, de modo que sencillamente no se sirven.
+ *
+ * Es un filtro por nombre de archivo, y por eso sólo se aplica a la carpeta
+ * propia: con `--root` apuntando a otro sitio no hay nada que ocultar y el
+ * filtro sería un 404 arbitrario.
  */
-/**
- * The server now lives inside the directory it serves, so its own source and
- * the self-test would otherwise be downloadable. They are not part of the app
- * the browser runs, so they are simply not served.
- */
-const NOT_SERVED = new Set(['server.js', 'selftest.js']);
+const NOT_SERVED = new Set(['server.js', 'selftest.js', 'build.js', 'start.js']);
 
-async function serveStatic(req, res, root) {
+/**
+ * @returns {Promise<boolean>} true cuando la petición ya está contestada.
+ */
+async function serveStatic(req, res, root, { hideOwnSource = true } = {}) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
-  if (NOT_SERVED.has(path.basename((req.url || '').split('?')[0]))) return false;
 
   const abs = contain(root, req.url || '/');
   if (!abs) return false;
+
+  // El filtro va sobre la ruta ya resuelta, no sobre la URL cruda: `contain`
+  // decodifica el porcentaje, así que comprobarlo antes dejaría pasar
+  // `/server%2Ejs`. En minúsculas porque Windows abriría igual `/SERVER.JS`.
+  if (hideOwnSource && NOT_SERVED.has(path.basename(abs).toLowerCase())) return false;
 
   let stat;
   try {
@@ -202,7 +214,7 @@ async function serveStatic(req, res, root) {
   return sendFile(req, res, abs, stat);
 }
 
-function sendFile(req, res, abs, stat) {
+function sendFile(req, res, abs, stat, status = 200) {
   const etag = `W/"${stat.size.toString(16)}-${stat.mtimeMs.toString(16)}"`;
   const type = mimeFor(path.extname(abs));
 
@@ -216,13 +228,14 @@ function sendFile(req, res, abs, stat) {
     'Cache-Control': 'no-cache',
   };
 
-  if (req.headers['if-none-match'] === etag) {
+  // Una página de error no se revalida: siempre se envía entera.
+  if (status === 200 && req.headers['if-none-match'] === etag) {
     res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
     res.end();
     return true;
   }
 
-  res.writeHead(200, headers);
+  res.writeHead(status, headers);
   if (req.method === 'HEAD') {
     res.end();
     return true;
@@ -445,8 +458,9 @@ class ExportStore {
 
 /* ==================================================================== SERVER */
 
-// This file sits inside the directory it serves.
-const PUBLIC_DIR = __dirname;
+// Este archivo vive dentro de la carpeta que sirve. `--root` lo cambia, y por
+// eso no es una constante: el manejador la lee en cada petición.
+let PUBLIC_DIR = __dirname;
 const ROOT = path.resolve(__dirname, '..');
 const WORKSPACE = path.join(ROOT, 'workspace');
 
@@ -455,14 +469,25 @@ const VERSION = '1.0.0';
 /* ---------------------------------------------------------------- args --- */
 
 function parseArgs(argv) {
-  const out = { port: Number(process.env.PORT) || 5173, host: process.env.HOST || '127.0.0.1', open: false };
+  const out = {
+    port: Number(process.env.PORT) || 5173,
+    host: process.env.HOST || '127.0.0.1',
+    open: false,
+    // Sirviendo otra carpeta y sin API, esto es un hosting estático de mentira:
+    // es como se comprueba en local lo que se va a subir a producción.
+    root: '',
+    api: true,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--port' || arg === '-p') out.port = Number(argv[++i]) || out.port;
     else if (arg === '--host' || arg === '-h') out.host = argv[++i] || out.host;
     else if (arg === '--open' || arg === '-o') out.open = true;
+    else if (arg === '--root' || arg === '-r') out.root = argv[++i] || out.root;
+    else if (arg === '--no-api') out.api = false;
     else if (arg.startsWith('--port=')) out.port = Number(arg.slice(7)) || out.port;
     else if (arg.startsWith('--host=')) out.host = arg.slice(7) || out.host;
+    else if (arg.startsWith('--root=')) out.root = arg.slice(7) || out.root;
   }
   return out;
 }
@@ -561,25 +586,49 @@ async function handleApi(req, res, pathname) {
 
 /* --------------------------------------------------------------- server --- */
 
+/** Modo estático: sin API y sirviendo otra carpeta. Lo fija `main()`. */
+let staticOnly = false;
+
 const server = http.createServer(async (req, res) => {
   const url = req.url || '/';
   const pathname = url.split('?')[0];
 
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
+  // Ocultar el código propio depende de qué carpeta se sirve, no del modo:
+  // sirviendo otra carpeta no hay nada que ocultar y el filtro sería un 404
+  // arbitrario, pero sirviendo la propia hay que ocultarlo siempre.
+  const opts = { hideOwnSource: PUBLIC_DIR === __dirname };
+
   try {
-    if (pathname.startsWith('/api/')) {
+    if (!staticOnly && pathname.startsWith('/api/')) {
       if (await handleApi(req, res, pathname)) return;
       sendError(res, 404, `No API route for ${pathname}`);
       return;
     }
 
-    if (await serveStatic(req, res, PUBLIC_DIR)) return;
+    // Un hosting estático no acepta más que lecturas, y decirlo con 405 es
+    // más honesto que un 404 que sugiere que la ruta no existe.
+    if (staticOnly && req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { Allow: 'GET, HEAD' });
+      res.end();
+      return;
+    }
+
+    if (await serveStatic(req, res, PUBLIC_DIR, opts)) return;
 
     // Single-page app: unknown non-file GETs fall back to the editor shell.
     if ((req.method === 'GET' || req.method === 'HEAD') && !path.extname(pathname)) {
       req.url = '/index.html';
-      if (await serveStatic(req, res, PUBLIC_DIR)) return;
+      if (await serveStatic(req, res, PUBLIC_DIR, opts)) return;
+    }
+
+    // Los hostings estáticos sirven su propio 404.html; el build web genera uno
+    // y comprobarlo en local sólo tiene sentido si aquí se usa igual.
+    if (staticOnly && (req.method === 'GET' || req.method === 'HEAD')) {
+      const custom = contain(PUBLIC_DIR, '/404.html');
+      const stat = custom ? await fsp.stat(custom).catch(() => null) : null;
+      if (stat && sendFile(req, res, custom, stat, 404)) return;
     }
 
     sendError(res, 404, `Not found: ${pathname}`);
@@ -602,31 +651,108 @@ function openBrowser(url) {
   }
 }
 
+/* ------------------------------------------------------------- lanzador -- */
+
+/**
+ * Cuando `npm start` nos arranca como proceso hijo, hablamos con él por IPC.
+ *
+ * No es un lujo: en Windows un padre no puede entregar señales a un hijo
+ * —`child.kill()` es siempre `TerminateProcess`— así que sin este canal no hay
+ * forma de avisar de que estamos escuchando, ni de que el puerto está ocupado,
+ * ni de pedir un cierre ordenado. Lanzado a mano, `process.send` no existe y
+ * todo esto no hace nada.
+ */
+function tellLauncher(message, afterSend) {
+  if (typeof process.send !== 'function') {
+    if (afterSend) afterSend();
+    return;
+  }
+  try {
+    // El callback es lo que garantiza que el mensaje salió: en Windows el
+    // envío es asíncrono, así que salir justo después lo perdería.
+    process.send(message, afterSend);
+  } catch {
+    if (afterSend) afterSend();
+  }
+}
+
+/** Cierra escuchando primero, para no cortar una escritura de proyecto a medias. */
+function gracefulExit() {
+  server.close(() => process.exit(0));
+  // Una conexión abierta no puede retrasar el cierre indefinidamente.
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+
+process.on('message', (message) => {
+  if (message && message.type === 'shutdown') gracefulExit();
+});
+
+// Si el lanzador muere de golpe, el canal se cae. En Windows el Job Object de
+// libuv ya nos llevaría por delante, pero en Linux y macOS este proceso está
+// en su propio grupo y sobreviviría reteniendo el puerto: esto es lo que evita
+// dejar un servidor huérfano.
+process.on('disconnect', gracefulExit);
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  await projects.init();
-  await exportsStore.init();
 
-  server.on('error', (err) => {
-    if (err && err.code === 'EADDRINUSE') {
-      console.error(`\n  Port ${args.port} is already in use.`);
-      console.error(`  Try:  node server/index.js --port ${args.port + 1}\n`);
+  // Servir otra carpeta implica no tener API: el `workspace/` y sus rutas
+  // pertenecen a esta aplicación, no a lo que sea que haya en esa carpeta.
+  if (args.root) {
+    PUBLIC_DIR = path.resolve(ROOT, args.root);
+    staticOnly = true;
+    if (!fs.existsSync(path.join(PUBLIC_DIR, 'index.html'))) {
+      console.error(`\n  No hay ningún index.html en ${path.relative(process.cwd(), PUBLIC_DIR).replace(/\\/g, '/')}.`);
+      console.error('  Si esperabas el build de la web:  npm run build:web\n');
       process.exit(1);
     }
+  } else if (!args.api) {
+    staticOnly = true;
+  }
+
+  // Sin API no hay nada que guardar, y crear `workspace/` daría a entender
+  // que sí.
+  if (!staticOnly) {
+    await projects.init();
+    await exportsStore.init();
+  }
+
+  server.on('error', (err) => {
+    const code = (err && err.code) || 'UNKNOWN';
+    if (code === 'EADDRINUSE') {
+      console.error(`\n  Port ${args.port} is already in use.`);
+      console.error(`  Try:  --port ${args.port + 1}\n`);
+      // Salir sólo cuando el aviso haya salido de verdad; si no hay lanzador
+      // el callback se llama igualmente.
+      tellLauncher({ type: 'error', code, port: args.port }, () => process.exit(1));
+      setTimeout(() => process.exit(1), 500).unref();
+      return;
+    }
+    tellLauncher({ type: 'error', code, port: args.port });
     throw err;
   });
 
   server.listen(args.port, args.host, () => {
     const url = `http://${args.host === '0.0.0.0' ? 'localhost' : args.host}:${args.port}/`;
-    console.log('');
-    console.log('  GIMPX  ' + VERSION);
-    console.log('  ─────────────────────────────────────────');
-    console.log(`  Editor      ${url}`);
-    console.log(`  API         ${url}api/health`);
-    console.log(`  Workspace   ${path.relative(process.cwd(), WORKSPACE) || '.'}`);
-    console.log('');
-    console.log('  Ctrl+C to stop.');
-    console.log('');
+    tellLauncher({ type: 'ready', port: args.port, url });
+    // Bajo `npm start` el resumen lo imprime el lanzador, que además sabe de
+    // la ventana de escritorio: repetirlo aquí sólo duplicaría la pantalla.
+    if (typeof process.send !== 'function') {
+      const here = (dir) => path.relative(process.cwd(), dir).replace(/\\/g, '/') || '.';
+      console.log('');
+      console.log(`  GIMPX  ${VERSION}${staticOnly ? '  (estático, sin API)' : ''}`);
+      console.log('  ─────────────────────────────────────────');
+      console.log(`  Editor      ${url}`);
+      if (staticOnly) {
+        console.log(`  Carpeta     ${here(PUBLIC_DIR)}`);
+      } else {
+        console.log(`  API         ${url}api/health`);
+        console.log(`  Workspace   ${here(WORKSPACE)}`);
+      }
+      console.log('');
+      console.log('  Ctrl+C to stop.');
+      console.log('');
+    }
     if (args.open) openBrowser(url);
   });
 }

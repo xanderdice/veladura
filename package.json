@@ -5,18 +5,19 @@
   "type": "module",
   "main": "public/server.js",
   "scripts": {
-    "start": "node public/server.js",
+    "start": "node public/start.js",
     "dev": "node public/server.js --port 5173 --open",
     "check": "node public/selftest.js",
 
-    "build:web": "node scripts/build-web.mjs",
-    "web:serve": "node scripts/serve-static.mjs --open",
+    "build": "node public/build.js",
+    "build:web": "node public/build.js web",
+    "web:serve": "node public/server.js --root dist/web --no-api --port 5174 --open",
 
     "desktop:setup": "neu update",
     "desktop": "neu run",
-    "desktop:build": "node scripts/build-desktop.mjs",
+    "desktop:build": "node public/build.js desktop",
 
-    "icons": "node scripts/make-icon.mjs"
+    "icons": "node public/build.js icons"
   },
   "engines": {
     "node": ">=18"

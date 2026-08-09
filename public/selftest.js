@@ -10,6 +10,7 @@
  */
 
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 import fsp from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +78,79 @@ function run(cmd, args) {
   });
 }
 
+/**
+ * Arranca el servidor como lo hace `npm start` —con canal IPC— y recoge lo que
+ * dice por él. Con `keepBusy`, ocupa antes el puerto para provocar EADDRINUSE.
+ */
+async function serverOverIpc(port, { keepBusy = false } = {}) {
+  let blocker = null;
+  if (keepBusy) {
+    blocker = net.createServer(() => {});
+    await new Promise((resolve) => blocker.listen(port, '127.0.0.1', resolve));
+  }
+
+  const child = spawn(process.execPath, [path.join(__dirname, 'server.js'), '--port', String(port)], {
+    cwd: ROOT,
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+
+  const result = { port, ready: null, error: null, code: null, signal: null, closedByRequest: false };
+  try {
+    await new Promise((resolve) => {
+      const done = () => resolve();
+      child.on('message', (message) => {
+        if (!message) return;
+        if (message.type === 'ready') {
+          result.ready = message;
+          // Y ahora la otra mitad del contrato: pedirle que se cierre.
+          child.send({ type: 'shutdown' });
+        } else if (message.type === 'error') {
+          result.error = message;
+        }
+      });
+      child.on('exit', (code, signal) => {
+        result.code = code;
+        result.signal = signal;
+        result.closedByRequest = !!result.ready && code === 0 && !signal;
+        done();
+      });
+      setTimeout(() => { try { child.kill(); } catch { /* ya salió */ } }, 15000).unref();
+    });
+  } finally {
+    if (blocker) await new Promise((resolve) => blocker.close(resolve));
+  }
+  return result;
+}
+
+/**
+ * Arranca el servidor con los argumentos dados, espera a que confirme por IPC
+ * y deja correr `fn` contra él antes de pedirle el cierre.
+ */
+async function withServer(extraArgs, fn) {
+  const port = 5800 + Math.floor(Math.random() * 500);
+  const child = spawn(
+    process.execPath,
+    [path.join(__dirname, 'server.js'), '--port', String(port), ...extraArgs],
+    { cwd: ROOT, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] },
+  );
+  try {
+    const up = await new Promise((resolve) => {
+      child.on('message', (m) => { if (m && m.type === 'ready') resolve(true); });
+      child.on('exit', () => resolve(false));
+      setTimeout(() => resolve(false), 15000).unref();
+    });
+    if (!up) throw new Error(`el servidor no arrancó con ${extraArgs.join(' ')}`);
+    await fn(port);
+  } finally {
+    try { child.send({ type: 'shutdown' }); } catch { /* ya salió */ }
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) { resolve(); return; }
+      child.on('exit', resolve);
+      setTimeout(() => { try { child.kill(); } catch { /* ya salió */ } resolve(); }, 5000).unref();
+    });
+  }
+}
+
 async function waitForServer(port, tries = 60) {
   for (let i = 0; i < tries; i++) {
     try {
@@ -137,11 +211,21 @@ async function main() {
     const missing = await request(port, 'GET', '/no-existe.js');
     check('un archivo inexistente da 404', missing.status === 404, `status ${missing.status}`);
 
-    // El servidor vive dentro de la carpeta que sirve: su propio código no
-    // forma parte de la aplicación y no debe descargarse.
-    for (const own of ['/server.js', '/selftest.js']) {
+    // Las herramientas viven dentro de la carpeta que sirve el servidor: su
+    // código no forma parte de la aplicación y no debe descargarse.
+    for (const own of ['/server.js', '/selftest.js', '/build.js', '/start.js']) {
       const res = await request(port, 'GET', own);
       check(`${own} no se sirve`, res.status === 404, `status ${res.status}`);
+    }
+
+    // Y las variantes escapadas, que es por donde se colaría: el filtro mira
+    // la ruta ya resuelta, no el texto de la URL. Sin un punto literal la
+    // petición acaba en el respaldo a la aplicación, así que lo que se
+    // comprueba aquí no es el código de estado sino que no salga código.
+    for (const escaped of ['/server%2Ejs', '/SERVER.JS', '/start%2Ejs', '/Build.JS']) {
+      const res = await request(port, 'GET', escaped);
+      check(`${escaped} no filtra código`, !res.text.includes('#!/usr/bin/env node'),
+        res.text.slice(0, 60));
     }
 
     /* -------------------------------------------------------- security --- */
@@ -276,15 +360,18 @@ async function main() {
     // tal cual a un hosting sin Node, así que se comprueba de verdad en lugar
     // de confiar en que el script siga haciendo lo mismo.
     const webOut = path.join(ROOT, 'dist', '.selftest-web');
-    const built = await run(process.execPath, [path.join(ROOT, 'scripts', 'build-web.mjs'), '--out', webOut]);
-    check('scripts/build-web.mjs termina bien', built.code === 0, built.err.slice(0, 200));
+    const built = await run(process.execPath, [path.join(__dirname, 'build.js'), 'web', '--out', webOut]);
+    check('public/build.js web termina bien', built.code === 0, built.err.slice(0, 200));
 
     const webFiles = await fsp.readdir(webOut).catch(() => []);
     for (const needed of ['index.html', '404.html', 'sw.js', 'app.js', 'presets.js', 'platform.js',
       'manifest.webmanifest', 'icon.png', '__neutralino_globals.js']) {
       check(`el build web incluye ${needed}`, webFiles.includes(needed), webFiles.join(', ').slice(0, 160));
     }
-    for (const excluded of ['server.js', 'selftest.js', 'neutralino.js']) {
+    // Las herramientas viven junto a la aplicación, así que hay que impedir
+    // expresamente que se suban a un hosting público: son código de Node.
+    for (const excluded of ['server.js', 'selftest.js', 'build.js', 'start.js',
+      'neutralino.js', 'neutralino.d.ts']) {
       check(`el build web excluye ${excluded}`, !webFiles.includes(excluded), 'sigue estando');
     }
 
@@ -296,6 +383,40 @@ async function main() {
     check('el service worker precachea la aplicación',
       sw.includes('"app.js"') && sw.includes('"core.js"') && /const VERSION = "[0-9a-f]{12}"/.test(sw),
       sw.slice(0, 120));
+
+    /* ---------------------------------------------------- servir estático -- */
+    // `--root` convierte al servidor en un hosting estático de mentira, que es
+    // como se comprueba en local lo que se va a publicar. Sin API: si la
+    // dejara puesta, la página se creería en localhost y guardaría en
+    // workspace/ en lugar de en el navegador.
+    await withServer(['--root', path.relative(ROOT, webOut).replace(/\\/g, '/'), '--no-api'], async (port) => {
+      const home = await request(port, 'GET', '/');
+      check('con --root sirve el build en lugar de public/',
+        home.status === 200 && home.text.includes('GIMPX_STATIC'), `status ${home.status}`);
+
+      const api = await request(port, 'GET', '/api/health');
+      check('con --no-api no queda ninguna API viva',
+        api.status === 200 && !(api.json && api.json.ok === true) && api.text.includes('<!DOCTYPE html>'),
+        api.text.slice(0, 80));
+
+      const written = await request(port, 'POST', '/api/projects', { name: 'no' });
+      check('un hosting estático rechaza escribir con 405',
+        written.status === 405 && String(written.headers.allow || '').includes('GET'),
+        `status ${written.status}`);
+
+      const gone = await request(port, 'GET', '/no-existe.png');
+      check('las rutas perdidas usan el 404.html del build',
+        gone.status === 404 && gone.text.includes('GIMPX'), `status ${gone.status}`);
+    });
+
+    // Quitar la API no debe destapar el código de las herramientas: lo que
+    // decide si se ocultan es qué carpeta se sirve, no en qué modo se está.
+    await withServer(['--no-api'], async (port) => {
+      for (const own of ['/server.js', '/build.js', '/start.js', '/selftest.js']) {
+        const res = await request(port, 'GET', own);
+        check(`con --no-api ${own} sigue sin servirse`, res.status === 404, `status ${res.status}`);
+      }
+    });
 
     /* -------------------------------------------------------- escritorio -- */
     // No se puede arrancar una ventana sin pantalla, pero sí comprobar que la
@@ -312,6 +433,22 @@ async function main() {
       (await fsp.readFile(path.join(__dirname, 'index.html'), 'utf8'))
         .includes("sessionStorage.setItem('NL_TOKEN'"),
       'index.html ya no guarda NL_TOKEN: el escritorio perdería la API nativa');
+
+    /* ----------------------------------------------------------- lanzador -- */
+    // `npm start` no lee la salida del servidor: se entiende con él por IPC.
+    // Ese contrato no se ve desde fuera, así que si nadie lo prueba se puede
+    // romper sin que nada avise hasta que la ventana no arranque.
+    const ipc = await serverOverIpc(5100 + Math.floor(Math.random() * 700));
+    check('el servidor avisa por IPC de que está escuchando',
+      ipc.ready && typeof ipc.ready.url === 'string' && ipc.ready.url.includes('http://'),
+      JSON.stringify(ipc.ready));
+    check('el servidor se cierra cuando el lanzador se lo pide',
+      ipc.closedByRequest, `salió con código ${ipc.code} / señal ${ipc.signal}`);
+
+    const busy = await serverOverIpc(ipc.port, { keepBusy: true });
+    check('el puerto ocupado se anuncia por IPC, no por el texto de la consola',
+      busy.error && busy.error.code === 'EADDRINUSE' && busy.error.port === ipc.port,
+      JSON.stringify(busy.error));
 
     /* ---------------------------------------------------------- limpiar -- */
     await fsp.rm(path.join(ROOT, 'workspace', 'exports', 'autocomprobacion'), { recursive: true, force: true });

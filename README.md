@@ -12,11 +12,14 @@ archivos, y de eso se ocupa `platform.js` para que el resto del código nunca
 tenga que preguntarlo.
 
 ```bash
-npm start                # 1 · localhost   servidor Node, proyectos en workspace/
-npm run build:web        # 2 · online      dist/web para cualquier hosting estático
-npm run desktop:setup    # 3 · escritorio  descarga Neutralino (una vez)
-npm run desktop          #                 abre la ventana nativa
+npm start                # compila el release, abre la app y levanta localhost
+npm run dev              # sólo el servidor, sin compilar nada (bucle rápido)
+npm run build:web        # dist/web para cualquier hosting estático
 ```
+
+`npm start` es el comando completo: compila los binarios de escritorio, abre la
+aplicación ya compilada y deja además <http://127.0.0.1:5173> funcionando. Se
+para cerrando la ventana o con Ctrl+C, y se lleva las dos cosas por delante.
 
 | | localhost | online | escritorio |
 |---|---|---|---|
@@ -30,15 +33,43 @@ npm run desktop          #                 abre la ventana nativa
 descargan los archivos.
 
 ```bash
-npm run check    # autocomprobación (65 pruebas, sin navegador)
+npm run check    # autocomprobación (85 pruebas, sin navegador)
 ```
+
+## `npm start`
+
+```bash
+npm start
+```
+
+Hace, en este orden:
+
+1. **Descarga el framework** de escritorio si falta (sólo la primera vez, y
+   necesita red). Si no la hay, avisa y sigue con localhost en lugar de dejarte
+   sin nada.
+2. **Compila el release**: `dist/gimpx/` con los siete binarios y
+   `dist/gimpx-release.zip`.
+3. **Levanta localhost** en <http://127.0.0.1:5173> y espera a que confirme que
+   está escuchando antes de continuar.
+4. **Abre la aplicación compilada** — el binario de verdad, no el modo
+   desarrollo.
+
+Cerrar la ventana termina el comando y apaga el servidor; Ctrl+C hace lo mismo.
+Si el puerto está ocupado lo dice con claridad en lugar de fallar a medias.
+
+Opciones: `npm start -- --port 8080 --host 0.0.0.0 --open`, y para saltarse
+fases, `--no-build`, `--no-desktop`, `--no-server`.
+
+Mientras se trabaja en el editor conviene `npm run dev`, que arranca sólo el
+servidor y no compila: recargar el navegador basta para ver los cambios.
 
 ## Las tres plataformas
 
 ### 1 · localhost
 
 ```bash
-npm start
+npm run dev              # servidor solo, abre el navegador
+npm start -- --no-desktop  # servidor solo, sin abrir nada
 ```
 
 Abre <http://127.0.0.1:5173>. Opciones: `--port 8080`, `--host 0.0.0.0`, `--open`.
@@ -49,7 +80,7 @@ exportaciones en `workspace/`, y expone la API JSON de la tabla de más abajo.
 
 ```bash
 npm run build:web        # genera dist/web
-npm run web:serve        # lo sirve en local para comprobarlo, sin API
+npm run web:serve        # el mismo servidor, con --root dist/web y sin API
 ```
 
 `dist/web` es autocontenido y usa rutas relativas, así que funciona igual en la
@@ -66,16 +97,24 @@ el navegador trae la API de acceso al sistema de archivos).
 
 ### 3 · escritorio
 
+Normalmente basta `npm start`, que compila y abre la aplicación. Los pasos
+sueltos siguen ahí:
+
 ```bash
 npm run desktop:setup    # descarga el framework Neutralino (una vez, necesita red)
-npm run desktop          # abre la ventana
-npm run desktop:build    # binarios de las siete plataformas + release .zip
+npm run desktop          # modo desarrollo: abre la ventana sin compilar el release
+npm run desktop:build    # sólo compila: binarios de las siete plataformas + release .zip
 ```
 
 `desktop:build` produce, desde cualquier sistema, los ejecutables de Windows
 x64, Linux x64/arm64/armhf y macOS Intel/Apple Silicon/universal. Cada binario
 necesita el `resources.neu` que queda a su lado; todo va también empaquetado en
 `dist/gimpx-release.zip`.
+
+Compilar desde Windows tiene una pega heredada del framework: los binarios de
+Linux y macOS salen sin permiso de ejecución, porque el CLI se salta el `chmod`
+cuando el anfitrión es Windows. Quien los reciba necesita `chmod +x <binario>`
+una vez. Compilando desde Linux o macOS el permiso ya viene puesto.
 
 El escritorio es la única plataforma con diálogos nativos de guardado, y
 guarda el trabajo en `Documentos/GIMPX/` en lugar de dentro de la aplicación,
@@ -159,6 +198,12 @@ Todo vive en una sola carpeta, un archivo por área funcional. La idea es que
 para arreglar algo sepas de antemano qué archivo abrir, y que al abrirlo esté
 allí la lógica entera y no repartida entre diez módulos.
 
+Las herramientas siguen la misma regla y por eso no hay una carpeta `scripts/`:
+el servidor, el constructor, el lanzador y las pruebas son cuatro archivos al
+lado de la aplicación. Ninguno se sirve por HTTP ni entra en el build web —hay
+pruebas que lo vigilan—, y todos son `.js` a secas porque `package.json` declara
+`"type": "module"`: la extensión `.mjs` no habría añadido nada.
+
 ```
 public/
   index.html      esqueleto + sprite de iconos
@@ -172,13 +217,10 @@ public/
   io.js           archivos, proyectos y mapas PBR                800
   commands.js     registro de acciones y sus diálogos          1 200
   app.js          vista, paneles, menús, atajos y arranque     2 600
-  server.js       servidor HTTP completo (Node, sin deps)        800
-  selftest.js     `npm run check`                                300
-scripts/
-  build-web.mjs      empaqueta dist/web + service worker
-  build-desktop.mjs  envuelve `neu build --release`
-  serve-static.mjs   sirve dist/web en local, sin API
-  make-icon.mjs      genera los PNG del icono (sin dependencias)
+  server.js       servidor HTTP; con --root sirve el build web   850
+  build.js        iconos, web estática y release de escritorio   500
+  start.js        `npm start`: compila, abre la app y sirve       450
+  selftest.js     `npm run check`                                400
 workspace/         sólo en localhost
   projects/       proyectos guardados (.json)
   exports/        imágenes y conjuntos PBR exportados
@@ -209,9 +251,17 @@ correcto es bajar ese algo, no invertir la flecha.
 como el servidor: es la única forma de que las paletas sean idénticas en las
 tres plataformas.
 
-El servidor está dentro de `public/` como pediste; no se sirve a sí mismo
-(`server.js` y `selftest.js` están excluidos tanto del servidor de estáticos
-como del build web).
+El servidor está dentro de `public/` como pediste, y las demás herramientas le
+hacen compañía. Ninguna se sirve a sí misma: `server.js`, `build.js`,
+`start.js` y `selftest.js` están excluidos tanto del servidor de estáticos como
+del build web, y hay una prueba por archivo y por vía que lo comprueba —es la
+clase de fuga que no se nota hasta que el código del lanzador está publicado en
+un dominio.
+
+`build.js` y `start.js` no importan nada de la aplicación y la aplicación no
+los importa a ellos: son vecinos, no parte del grafo. El precio de tenerlos ahí
+es que entran en `resources.neu` (unos 37 kB sobre 700), a cambio de no
+esparcir carpetas por la raíz.
 
 ## Decisiones de diseño que importan
 
@@ -243,6 +293,16 @@ resto del código —menús, diálogos, exportación PBR— nunca pregunta dónd
 corriendo; sólo rotula los botones con `platform.storageLabel`. Lo que una
 plataforma no puede hacer se anuncia con una bandera (`exports.supported`) en
 lugar de fallar a mitad de la operación.
+
+**Un solo servidor para dos papeles.** Comprobar en local el build de la web
+pedía un hosting estático de mentira, y durante un tiempo eso fue un segundo
+servidor que reimplementaba lo mismo: contención de rutas, tabla MIME, índice
+de directorio, respaldo a la SPA. Ahora es `server.js --root dist/web`, que
+además desactiva la API. Eso último no es cosmético: con la API viva, la página
+se creería en localhost y guardaría los proyectos en `workspace/` en vez de en
+el navegador, que es justo lo que se quería comprobar. En ese modo el servidor
+responde `405` a lo que no sea lectura y usa el `404.html` del build, como haría
+GitHub Pages.
 
 **La detección de plataforma no cuesta ni una petición fallida.**
 `public/__neutralino_globals.js` es un archivo vacío que existe sólo para que
@@ -298,9 +358,11 @@ un `.gimpx` es autocontenido y legible.
 carpeta necesita además la API de acceso al sistema de archivos, que hoy sólo
 traen Chrome y Edge; en el resto se descargan los archivos.
 
-**Servidor y herramientas:** Node 18 o superior. Ninguna dependencia en
-tiempo de ejecución; la única de desarrollo es el CLI de Neutralino, y sólo
-hace falta para el escritorio.
+**Servidor y herramientas:** Node 18 o superior. El editor y el servidor no
+tienen ninguna dependencia en tiempo de ejecución; la única de desarrollo es el
+CLI de Neutralino, que `npm start` necesita porque compila el escritorio. Si
+sólo quieres el editor en localhost, `npm run dev` no toca nada de eso y
+funciona en un clon recién hecho aunque no haya red.
 
 **Escritorio:** Windows x64, Linux x64/arm64/armhf y macOS Intel, Apple
 Silicon y universal. La ventana usa el webview del sistema (WebView2 en
