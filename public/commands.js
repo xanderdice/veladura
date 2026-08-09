@@ -7,7 +7,8 @@
 
 import { Doc, addMask, app, createCanvas, createLayer, ctx2d, modKey, removeMask, toCss } from './core.js';
 import { FILTERS, applyFilter, openFilter, repeatLastFilter } from './filters.js';
-import { deserializeDoc, downloadProject, openExportDialog, openPbrDialog, openProjectBrowser, saveProjectToServer, serializeDoc } from './io.js';
+import { deserializeDoc, openExportDialog, openPbrDialog, openProjectBrowser, saveProject, saveProjectFile, serializeDoc } from './io.js';
+import { platform } from './platform.js';
 import { rasterizeText, selectionFromLayerAlpha } from './tools.js';
 import { checkbox, confirmDialog, el, err, formRow, groupedBlendOptions, numberField, ok, openDialog, promptDialog, select as selectCtl, slider, toast } from './ui.js';
 
@@ -462,8 +463,8 @@ const SHORTCUT_HELP = [
   ['Archivo', [
     [`${modKey}+N`, 'Nueva imagen'],
     [`${modKey}+O`, 'Abrir archivo'],
-    [`${modKey}+S`, 'Guardar proyecto en el servidor'],
-    [`${modKey}+Shift+S`, 'Descargar proyecto (.gimpx)'],
+    [`${modKey}+S`, 'Guardar proyecto'],
+    [`${modKey}+Shift+S`, 'Guardar archivo .gimpx'],
     [`${modKey}+E`, 'Exportar imagen'],
     [`${modKey}+W`, 'Cerrar documento'],
   ]],
@@ -577,7 +578,8 @@ function aboutDialog() {
         ]),
       ]),
       el('div.form-note', {
-        text: 'Los proyectos se guardan en workspace/projects y las exportaciones en workspace/exports, junto al servidor.',
+        text: `Corriendo en ${platform.label}. Los proyectos se guardan en ${platform.storageLabel}`
+          + `${platform.exports.supported ? ` y las exportaciones en ${platform.exports.label}` : ''}.`,
       }),
     ]),
     buttons: [{ label: 'Cerrar', variant: 'primary', value: true }],
@@ -686,7 +688,7 @@ const COMMANDS = {
     label: 'Abrir imagen…', icon: 'i-open', key: `${modKey}+O`,
     run: () => document.getElementById('file-input').click(),
   },
-  'file.openProject': { label: 'Abrir proyecto del servidor…', icon: 'i-cloud', run: () => openProjectBrowser() },
+  'file.openProject': { label: 'Abrir proyecto guardado…', icon: 'i-cloud', run: () => openProjectBrowser() },
   'file.openProjectFile': {
     label: 'Abrir proyecto .gimpx…', icon: 'i-open',
     run: () => document.getElementById('project-input').click(),
@@ -700,8 +702,8 @@ const COMMANDS = {
     },
   },
   'file.save': {
-    label: 'Guardar en el servidor', icon: 'i-save', key: `${modKey}+S`,
-    run: () => need() && saveProjectToServer(app.doc),
+    label: 'Guardar proyecto', icon: 'i-save', key: `${modKey}+S`,
+    run: () => need() && saveProject(app.doc),
   },
   'file.saveAs': {
     label: 'Guardar como nuevo proyecto…', icon: 'i-save',
@@ -711,12 +713,12 @@ const COMMANDS = {
       const name = await promptDialog({ title: 'Guardar como', label: 'Nombre del proyecto', value: doc.name });
       if (!name) return;
       doc.name = name;
-      await saveProjectToServer(doc, { rename: true });
+      await saveProject(doc, { rename: true });
     },
   },
   'file.download': {
-    label: 'Descargar proyecto (.gimpx)', icon: 'i-export', key: `${modKey}+Shift+S`,
-    run: () => need() && downloadProject(app.doc),
+    label: 'Guardar archivo .gimpx…', icon: 'i-export', key: `${modKey}+Shift+S`,
+    run: () => need() && saveProjectFile(app.doc),
   },
   'file.export': { label: 'Exportar imagen…', icon: 'i-export', key: `${modKey}+E`, run: () => need() && openExportDialog(app.doc) },
   'file.exportPbr': { label: 'Exportar conjunto PBR…', icon: 'i-cube', run: () => need() && openPbrDialog(app.doc) },

@@ -1,13 +1,22 @@
 {
   "name": "gimpx",
   "version": "1.0.0",
-  "description": "GIMPX — image & texture editor for the browser. GIMP's pipeline, Photoshop's ergonomics, Paint.NET's speed.",
+  "description": "GIMPX — image & texture editor for the browser, the desktop and any static host. GIMP's pipeline, Photoshop's ergonomics, Paint.NET's speed.",
   "type": "module",
   "main": "public/server.js",
   "scripts": {
     "start": "node public/server.js",
     "dev": "node public/server.js --port 5173 --open",
-    "check": "node public/selftest.js"
+    "check": "node public/selftest.js",
+
+    "build:web": "node scripts/build-web.mjs",
+    "web:serve": "node scripts/serve-static.mjs --open",
+
+    "desktop:setup": "neu update",
+    "desktop": "neu run",
+    "desktop:build": "node scripts/build-desktop.mjs",
+
+    "icons": "node scripts/make-icon.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -19,8 +28,14 @@
     "pbr",
     "normal-map",
     "gimp",
-    "photoshop"
+    "photoshop",
+    "neutralino",
+    "cross-platform",
+    "pwa"
   ],
   "license": "MIT",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@neutralinojs/neu": "^11.7.2"
+  }
 }

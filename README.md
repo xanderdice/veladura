@@ -1,21 +1,85 @@
 # GIMPX
 
-Editor de imágenes y texturas que corre en `localhost`. Toma el modelo de
-imagen de **GIMP**, la ergonomía de **Photoshop** y la inmediatez de
-**Paint.NET**, y añade lo que ninguno de los tres trae de serie: un flujo
-completo de **texturas repetibles y mapas PBR**.
+Editor de imágenes y texturas que corre en **localhost**, **online** y como
+**aplicación de escritorio**. Toma el modelo de imagen de **GIMP**, la
+ergonomía de **Photoshop** y la inmediatez de **Paint.NET**, y añade lo que
+ninguno de los tres trae de serie: un flujo completo de **texturas repetibles
+y mapas PBR**.
 
-Sin dependencias, sin instalación, sin nube: `npm start` y a trabajar.
+El editor es el mismo en los tres sitios: los mismos módulos, las mismas
+paletas, los mismos 66 filtros. Lo único que cambia es dónde acaban los
+archivos, y de eso se ocupa `platform.js` para que el resto del código nunca
+tenga que preguntarlo.
+
+```bash
+npm start                # 1 · localhost   servidor Node, proyectos en workspace/
+npm run build:web        # 2 · online      dist/web para cualquier hosting estático
+npm run desktop:setup    # 3 · escritorio  descarga Neutralino (una vez)
+npm run desktop          #                 abre la ventana nativa
+```
+
+| | localhost | online | escritorio |
+|---|---|---|---|
+| Cómo se sirve | `node public/server.js` | archivos estáticos | Neutralino |
+| Proyectos | `workspace/projects/` | IndexedDB del navegador | `Documentos/GIMPX/projects` |
+| Exportar a carpeta | `workspace/exports/` | carpeta que elijas¹ | `Documentos/GIMPX/exports` |
+| Guardar archivo suelto | descarga | descarga | diálogo nativo |
+| Sin conexión | sí | sí (service worker) | sí |
+
+¹ con la API de acceso al sistema de archivos (Chrome y Edge); si no está, se
+descargan los archivos.
+
+```bash
+npm run check    # autocomprobación (65 pruebas, sin navegador)
+```
+
+## Las tres plataformas
+
+### 1 · localhost
 
 ```bash
 npm start
 ```
 
 Abre <http://127.0.0.1:5173>. Opciones: `--port 8080`, `--host 0.0.0.0`, `--open`.
+Es el modo con más capacidades: el servidor guarda proyectos y escribe
+exportaciones en `workspace/`, y expone la API JSON de la tabla de más abajo.
+
+### 2 · online
 
 ```bash
-npm run check    # autocomprobación del servidor (38 pruebas, sin navegador)
+npm run build:web        # genera dist/web
+npm run web:serve        # lo sirve en local para comprobarlo, sin API
 ```
+
+`dist/web` es autocontenido y usa rutas relativas, así que funciona igual en la
+raíz de un dominio que en `usuario.github.io/gimpx/`. Se sube tal cual a
+GitHub Pages, Netlify, Cloudflare Pages o un bucket. Incluye un service worker
+con la aplicación entera precacheada —una vez abierta, el editor funciona sin
+conexión— y un manifiesto que permite instalarla como aplicación. La versión
+del service worker es el hash del contenido: cada despliegue invalida la caché
+anterior sin tocar un número a mano.
+
+Sin servidor detrás no hay carpeta donde escribir, así que los proyectos viven
+en IndexedDB y los archivos salen por descarga (o a una carpeta que elijas, si
+el navegador trae la API de acceso al sistema de archivos).
+
+### 3 · escritorio
+
+```bash
+npm run desktop:setup    # descarga el framework Neutralino (una vez, necesita red)
+npm run desktop          # abre la ventana
+npm run desktop:build    # binarios de las siete plataformas + release .zip
+```
+
+`desktop:build` produce, desde cualquier sistema, los ejecutables de Windows
+x64, Linux x64/arm64/armhf y macOS Intel/Apple Silicon/universal. Cada binario
+necesita el `resources.neu` que queda a su lado; todo va también empaquetado en
+`dist/gimpx-release.zip`.
+
+El escritorio es la única plataforma con diálogos nativos de guardado, y
+guarda el trabajo en `Documentos/GIMPX/` en lugar de dentro de la aplicación,
+para que siga funcionando cuando se instala en una carpeta de sólo lectura.
 
 ---
 
@@ -103,14 +167,22 @@ public/
   ui.js           primitivas: DOM, avisos, menús, diálogos       800
   tools.js        motor de pincel y las 24 herramientas        3 500
   filters.js      los 66 filtros, su registro y su diálogo     3 000
-  io.js           API, archivos, proyectos y mapas PBR           800
+  platform.js     servidor / escritorio / web: un solo almacén   550
+  presets.js      paletas y degradados integrados                150
+  io.js           archivos, proyectos y mapas PBR                800
   commands.js     registro de acciones y sus diálogos          1 200
   app.js          vista, paneles, menús, atajos y arranque     2 600
-  server.js       servidor HTTP completo (Node, sin deps)      1 000
-  selftest.js     `npm run check`                                250
-workspace/
+  server.js       servidor HTTP completo (Node, sin deps)        800
+  selftest.js     `npm run check`                                300
+scripts/
+  build-web.mjs      empaqueta dist/web + service worker
+  build-desktop.mjs  envuelve `neu build --release`
+  serve-static.mjs   sirve dist/web en local, sin API
+  make-icon.mjs      genera los PNG del icono (sin dependencias)
+workspace/         sólo en localhost
   projects/       proyectos guardados (.json)
   exports/        imágenes y conjuntos PBR exportados
+neutralino.config.json   configuración de la ventana de escritorio
 ```
 
 Cada archivo empieza con el índice de sus secciones, y cada sección lleva una
@@ -121,8 +193,9 @@ banda `/* ===== NOMBRE ===== */` para saltar con la búsqueda del editor.
 Las dependencias van en una sola dirección, sin ciclos:
 
 ```
-core.js  <-  ui.js  <-  tools.js
-                    <-  filters.js  <-  io.js  <-  commands.js  <-  app.js
+presets.js
+core.js  <-  ui.js       <-  tools.js
+         <-  platform.js <-  filters.js  <-  io.js  <-  commands.js  <-  app.js
 ```
 
 `core.js` no importa nada. `ui.js` sólo aporta primitivas, así que las
@@ -132,8 +205,13 @@ porque necesitan verlo todo. Romper esa jerarquía es la forma más rápida de
 volver a enredar el proyecto: si un archivo bajo necesita algo de uno alto, lo
 correcto es bajar ese algo, no invertir la flecha.
 
+`presets.js` no importa nada tampoco, y por eso lo cargan tanto el navegador
+como el servidor: es la única forma de que las paletas sean idénticas en las
+tres plataformas.
+
 El servidor está dentro de `public/` como pediste; no se sirve a sí mismo
-(`server.js` y `selftest.js` están excluidos del servidor de estáticos).
+(`server.js` y `selftest.js` están excluidos tanto del servidor de estáticos
+como del build web).
 
 ## Decisiones de diseño que importan
 
@@ -158,6 +236,30 @@ selecciones difuminadas recorten *el resultado*.
 grises (como en cualquier editor), pero el recorte de lienzo usa el canal alfa.
 La conversión se hace sólo sobre el rectángulo sucio y se cachea por capa.
 
+**Una sola forma de guardar, tres implementaciones.** `platform.js` detecta el
+anfitrión al arrancar y deja montado un almacén de proyectos, un escritor de
+exportaciones y un «guardar archivo» con la misma firma en los tres casos. El
+resto del código —menús, diálogos, exportación PBR— nunca pregunta dónde está
+corriendo; sólo rotula los botones con `platform.storageLabel`. Lo que una
+plataforma no puede hacer se anuncia con una bandera (`exports.supported`) en
+lugar de fallar a mitad de la operación.
+
+**La detección de plataforma no cuesta ni una petición fallida.**
+`public/__neutralino_globals.js` es un archivo vacío que existe sólo para que
+esa ruta responda 200 en las tres plataformas: en el escritorio Neutralino la
+intercepta y devuelve sus globales de verdad, y en los otros dos casos llega el
+hueco y no se define nada. El build web, además, se marca a sí mismo con
+`GIMPX_STATIC` para saltarse el sondeo de `/api/health`.
+
+**El token nativo se guarda en cuanto llega.** Neutralino entrega `NL_TOKEN`
+una única vez y la global se pierde antes de que el editor llegue a usarla —los
+módulos ES son diferidos—. `index.html` lo copia a `sessionStorage`
+inmediatamente después de pedirlo, que es de donde la biblioteca cliente lo
+relee. Sin esa línea el cliente se conecta con `connectToken=undefined`, y su
+forma de avisar es reemplazar el `<body>` entero por su página de error: la
+ventana aparece en blanco y el fallo parece del editor. Hay una prueba en
+`npm run check` que vigila que esa línea siga ahí.
+
 **Los generadores son periódicos, no recortados.** El ruido usa una retícula
 con periodo, y los patrones ajustan su tamaño para que quepa un número entero
 de repeticiones. Un ladrillo no queda cortado por la mitad en el borde.
@@ -175,6 +277,9 @@ de repeticiones. Un ladrillo no queda cortado por la mitad en el borde.
 
 ## API del servidor
 
+Sólo existe en el modo localhost; en la web estática y en el escritorio su
+papel lo cubren IndexedDB y el sistema de archivos nativo.
+
 | Método | Ruta | Qué hace |
 |---|---|---|
 | `GET` | `/api/health` | estado y versión |
@@ -188,9 +293,21 @@ un `.gimpx` es autocontenido y legible.
 
 ## Compatibilidad
 
-Chrome, Edge, Firefox y Safari recientes. Requiere `DOMMatrix`,
-`Path2D`, `createConicGradient` y modos de fusión de canvas. Node 18 o superior
-para el servidor.
+**Navegador:** Chrome, Edge, Firefox y Safari recientes. Requiere `DOMMatrix`,
+`Path2D`, `createConicGradient` y modos de fusión de canvas. Exportar a una
+carpeta necesita además la API de acceso al sistema de archivos, que hoy sólo
+traen Chrome y Edge; en el resto se descargan los archivos.
+
+**Servidor y herramientas:** Node 18 o superior. Ninguna dependencia en
+tiempo de ejecución; la única de desarrollo es el CLI de Neutralino, y sólo
+hace falta para el escritorio.
+
+**Escritorio:** Windows x64, Linux x64/arm64/armhf y macOS Intel, Apple
+Silicon y universal. La ventana usa el webview del sistema (WebView2 en
+Windows, WebKitGTK en Linux, WKWebView en macOS), así que el binario pesa unos
+3 MB en lugar de arrastrar un navegador entero. `npm run desktop:setup`
+descarga el framework y necesita red una sola vez; a partir de ahí todo es
+local.
 
 ## Licencia
 

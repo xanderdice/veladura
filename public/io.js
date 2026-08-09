@@ -1,71 +1,39 @@
 /**
- * GIMPX — Entrada/salida: API del servidor, archivos, proyectos y PBR
+ * GIMPX — Entrada/salida: almacén de proyectos, archivos y PBR
+ *
+ * Nada de aquí sabe si detrás hay un servidor Node, el sistema de archivos de
+ * Neutralino o IndexedDB: todo pasa por `platform`, que se resuelve una vez al
+ * arrancar. Ver `platform.js`.
  *
  * Secciones (en orden):
- *   api
  *   project
  *   files
  *   pbr
  */
 
-import { Doc, LAYER_TYPES, app, baseName, canvasToBlob, createCanvas, createLayer, ctx2d, downloadBlob, drawScaled, formatBytes, loadImage, readFileAsDataUrl, readFileAsText } from './core.js';
+import { Doc, LAYER_TYPES, app, baseName, canvasToBlob, createCanvas, createLayer, ctx2d, drawScaled, formatBytes, loadImage, readFileAsDataUrl, readFileAsText } from './core.js';
 import { ambientOcclusion, curvatureMap, heightMap, metallicMask, normalMap, roughnessMap } from './filters.js';
+import { platform } from './platform.js';
 import { checkbox, el, err, formRow, ok, openDialog, select as selectCtl, slider, toast } from './ui.js';
 
-/* ======================================================================= API */
+/* ================================================================ ALMACÉN */
 
-/** Thin wrapper over the local server's JSON API. */
-
-const BASE = '/api';
-
-async function request(path, options = {}) {
-  const res = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  const text = await res.text();
-  let payload = null;
-  if (text) {
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      payload = { error: text.slice(0, 200) };
-    }
+/**
+ * El almacén de proyectos de la plataforma activa.
+ *
+ * Sólo falta cuando el navegador no deja abrir IndexedDB (modo privado), y en
+ * ese caso el editor sigue siendo usable con archivos sueltos: por eso esto
+ * avisa con un mensaje que dice qué hacer, en lugar de dar un error opaco.
+ */
+function requireStore() {
+  const s = platform.store;
+  if (!s) {
+    throw Object.assign(
+      new Error('Este navegador no permite guardar proyectos; usa "Guardar archivo .gimpx…".'),
+      { status: 501 },
+    );
   }
-  if (!res.ok) {
-    const message = (payload && payload.error) || `HTTP ${res.status}`;
-    throw Object.assign(new Error(message), { status: res.status, payload });
-  }
-  return payload;
-}
-
-const api = {
-  health: () => request('/health'),
-
-  listProjects: () => request('/projects').then((r) => r.projects || []),
-  getProject: (id) => request(`/projects/${encodeURIComponent(id)}`),
-  saveProject: (project, id) =>
-    (id
-      ? request(`/projects/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(project) })
-      : request('/projects', { method: 'POST', body: JSON.stringify(project) })),
-  deleteProject: (id) => request(`/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-
-  listExports: () => request('/exports').then((r) => r.files || []),
-  writeExports: (files, folder) =>
-    request('/exports', { method: 'POST', body: JSON.stringify({ files, folder }) }),
-
-  palettes: () => request('/palettes').then((r) => r.palettes || []),
-  gradients: () => request('/gradients').then((r) => r.gradients || []),
-};
-
-/** True when the local server is reachable — the UI degrades gracefully if not. */
-async function serverAvailable() {
-  try {
-    await api.health();
-    return true;
-  } catch {
-    return false;
-  }
+  return s;
 }
 
 /* =================================================================== PROJECT */
@@ -335,7 +303,10 @@ function openExportDialog(doc = app.doc) {
   let quality = 0.92;
   let scale = 100;
   let onlySelection = false;
-  let toServer = false;
+  // En el escritorio y en el servidor hay una carpeta de salida de verdad, así
+  // que ésa es la opción por defecto; en el navegador, guardar el archivo.
+  let toFolder = platform.exports.supported && platform.id !== 'web';
+  let saveAs = !toFolder;
   let name = doc.name || 'imagen';
   const sizeNote = el('div.form-note', { text: '' });
 
@@ -368,11 +339,18 @@ function openExportDialog(doc = app.doc) {
       ]),
       el('div.form-row', {}, [
         el('label', { text: 'Destino' }),
-        el('div.ctl', {}, [checkbox({
-          label: 'Guardar también en workspace/exports del servidor',
-          checked: toServer,
-          onChange: (v) => { toServer = v; },
-        })]),
+        el('div.ctl', {}, [
+          checkbox({
+            label: `Guardar como archivo${platform.id === 'desktop' ? '…' : ' (descarga)'}`,
+            checked: saveAs,
+            onChange: (v) => { saveAs = v; },
+          }),
+          platform.exports.supported ? checkbox({
+            label: `Escribir en ${platform.exports.label}`,
+            checked: toFolder,
+            onChange: (v) => { toFolder = v; },
+          }) : null,
+        ]),
       ]),
       sizeNote,
     ]);
@@ -398,7 +376,8 @@ function openExportDialog(doc = app.doc) {
         label: 'Exportar',
         variant: 'primary',
         action: async () => {
-          await runExport(doc, { format, quality, scale, onlySelection, name, toServer });
+          if (!saveAs && !toFolder) { err('Elige al menos un destino.'); return false; }
+          await runExport(doc, { format, quality, scale, onlySelection, name, toFolder, saveAs });
           return true;
         },
       },
@@ -412,14 +391,18 @@ async function runExport(doc, opts) {
   const filename = `${(opts.name || doc.name || 'imagen').replace(/[^\w\-. ]+/g, '_')}.${ext}`;
 
   try {
-    if (opts.toServer) {
+    if (opts.toFolder) {
       const dataUrl = canvas.toDataURL(opts.format, opts.quality);
-      const res = await api.writeExports([{ name: filename, dataUrl }]);
-      ok(`Guardado en ${res.written[0].path}`);
+      const written = await platform.exports.write([{ name: filename, dataUrl }]);
+      ok(`Guardado en ${written[0].path}`);
     }
-    const blob = await canvasToBlob(canvas, opts.format, opts.quality);
-    downloadBlob(blob, filename);
-    app.status(`Exportado ${filename} (${formatBytes(blob.size)})`);
+    if (opts.saveAs) {
+      const blob = await canvasToBlob(canvas, opts.format, opts.quality);
+      const saved = await platform.saveFile(filename, blob);
+      // `null` significa que el usuario cerró el diálogo nativo.
+      if (saved) app.status(`Exportado ${saved.path} (${formatBytes(blob.size)})`);
+      else app.status('Exportación cancelada');
+    }
   } catch (error) {
     console.error(error);
     err(`La exportación falló: ${error.message}`);
@@ -455,15 +438,17 @@ function renderExportCanvas(doc, opts = {}) {
 
 /* ------------------------------------------------------ project save/load */
 
-async function saveProjectToServer(doc = app.doc, { rename = false } = {}) {
+/** Guarda en el almacén de la plataforma (servidor, disco o IndexedDB). */
+async function saveProject(doc = app.doc, { rename = false } = {}) {
   if (!doc) { err('No hay ningún documento abierto.'); return null; }
   try {
+    const target = requireStore();
     const payload = serializeDoc(doc, doc.savedId && !rename ? { id: doc.savedId } : {});
-    const record = await api.saveProject(payload, doc.savedId && !rename ? doc.savedId : undefined);
+    const record = await target.save(payload, doc.savedId && !rename ? doc.savedId : undefined);
     doc.savedId = record.id;
     doc.modified = false;
     app.bus.emit('docs', app.docs);
-    ok(`Proyecto guardado en el servidor como "${record.id}"`);
+    ok(`Proyecto guardado en ${platform.storageLabel} como "${record.id}"`);
     return record;
   } catch (error) {
     console.error(error);
@@ -472,28 +457,35 @@ async function saveProjectToServer(doc = app.doc, { rename = false } = {}) {
   }
 }
 
-function downloadProject(doc = app.doc) {
+/** Escribe el documento como un archivo .gimpx suelto, portable entre plataformas. */
+async function saveProjectFile(doc = app.doc) {
   if (!doc) { err('No hay ningún documento abierto.'); return; }
   const payload = serializeDoc(doc);
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-  downloadBlob(blob, projectFileName(doc));
-  doc.modified = false;
-  app.bus.emit('docs', app.docs);
-  app.status(`Proyecto descargado (${formatBytes(blob.size)})`);
+  try {
+    const saved = await platform.saveFile(projectFileName(doc), blob);
+    if (!saved) { app.status('Guardado cancelado'); return; }
+    doc.modified = false;
+    app.bus.emit('docs', app.docs);
+    app.status(`Proyecto guardado en ${saved.path} (${formatBytes(blob.size)})`);
+  } catch (error) {
+    console.error(error);
+    err(`No se pudo guardar el archivo: ${error.message}`);
+  }
 }
 
 async function openProjectBrowser() {
   let projects = [];
   try {
-    projects = await api.listProjects();
+    projects = await requireStore().list();
   } catch (error) {
-    err(`No se pudo contactar con el servidor: ${error.message}`);
+    err(`No se pudo leer el almacén de proyectos: ${error.message}`);
     return;
   }
 
   const list = el('div.list');
   if (!projects.length) {
-    list.appendChild(el('div.list-empty', { text: 'Todavía no hay proyectos guardados en el servidor.' }));
+    list.appendChild(el('div.list-empty', { text: `Todavía no hay proyectos guardados en ${platform.storageLabel}.` }));
   }
   let selected = null;
 
@@ -517,7 +509,7 @@ async function openProjectBrowser() {
         onclick: async (e) => {
           e.stopPropagation();
           try {
-            await api.deleteProject(p.id);
+            await requireStore().remove(p.id);
             row.remove();
             toast(`"${p.name}" eliminado`);
           } catch (error) {
@@ -530,10 +522,10 @@ async function openProjectBrowser() {
   }
 
   const handle = openDialog({
-    title: 'Abrir proyecto del servidor',
+    title: 'Abrir proyecto guardado',
     body: el('div', {}, [
       list,
-      el('div.form-note', { text: 'Los proyectos viven en workspace/projects/ junto al servidor.' }),
+      el('div.form-note', { text: `Los proyectos viven en ${platform.storageLabel}.` }),
     ]),
     buttons: [
       { label: 'Cancelar', value: null },
@@ -544,7 +536,7 @@ async function openProjectBrowser() {
   const result = await handle.promise;
   if (result !== 'open' || !selected) return;
   try {
-    const data = await api.getProject(selected);
+    const data = await requireStore().get(selected);
     const doc = await deserializeDoc(data);
     doc.savedId = selected;
     app.addDoc(doc);
@@ -611,8 +603,10 @@ function openPbrDialog(doc = app.doc) {
   const params = JSON.parse(JSON.stringify(DEFAULT_PARAMS));
   let setName = (doc.name || 'material').replace(/[^\w\-]+/g, '_').toLowerCase();
   let resolution = 0; // 0 = documento
-  let toServer = true;
-  let download = true;
+  let toFolder = platform.exports.supported;
+  // Un conjunto PBR son 5-7 archivos: guardarlos de uno en uno sólo tiene
+  // sentido cuando no hay una carpeta de salida donde volcarlos de golpe.
+  let saveAs = !toFolder;
 
   const previews = el('div.preset-grid');
 
@@ -683,8 +677,16 @@ function openPbrDialog(doc = app.doc) {
     el('div.form-title', { text: 'Vista previa' }),
     previews,
     el('div.form-title', { text: 'Destino' }),
-    checkbox({ label: 'Guardar en el servidor (workspace/exports)', checked: toServer, onChange: (v) => { toServer = v; } }),
-    checkbox({ label: 'Descargar los archivos', checked: download, onChange: (v) => { download = v; } }),
+    platform.exports.supported ? checkbox({
+      label: `Escribir en ${platform.exports.label}`,
+      checked: toFolder,
+      onChange: (v) => { toFolder = v; },
+    }) : null,
+    checkbox({
+      label: platform.id === 'desktop' ? 'Guardar cada mapa como archivo…' : 'Descargar los archivos',
+      checked: saveAs,
+      onChange: (v) => { saveAs = v; },
+    }),
     el('div.form-note', {
       text: 'Los mapas se generan a partir de la imagen aplanada. Para texturas repetibles, aplica antes Textura ▸ Hacer sin costuras.',
     }),
@@ -702,7 +704,8 @@ function openPbrDialog(doc = app.doc) {
         label: 'Generar y exportar',
         variant: 'primary',
         action: async () => {
-          await exportSet(doc, { enabled, params, setName, resolution, toServer, download });
+          if (!saveAs && !toFolder) { err('Elige al menos un destino.'); return false; }
+          await exportSet(doc, { enabled, params, setName, resolution, toFolder, saveAs });
           return true;
         },
       },
@@ -717,7 +720,7 @@ function previewSize(doc, max) {
     : { w: Math.max(1, Math.round(max * ratio)), h: max };
 }
 
-async function exportSet(doc, { enabled, params, setName, resolution, toServer, download }) {
+async function exportSet(doc, { enabled, params, setName, resolution, toFolder, saveAs }) {
   const size = resolution ? { w: resolution, h: resolution } : null;
   const files = [];
   const name = setName || 'material';
@@ -735,22 +738,27 @@ async function exportSet(doc, { enabled, params, setName, resolution, toServer, 
   if (!files.length) { err('No hay ningún mapa seleccionado.'); return; }
 
   let totalBytes = 0;
-  if (download) {
+  if (saveAs) {
     for (const file of files) {
       const blob = await canvasToBlob(file.canvas, 'image/png');
+      const saved = await platform.saveFile(file.name, blob);
+      if (!saved) break; // el usuario canceló: no seguimos abriendo diálogos
       totalBytes += blob.size;
-      downloadBlob(blob, file.name);
+      // Respiro entre descargas: los navegadores agrupan las seguidas.
       await new Promise((r) => setTimeout(r, 120));
     }
   }
 
-  if (toServer) {
+  if (toFolder) {
     try {
-      const res = await api.writeExports(files.map((f) => ({ name: f.name, dataUrl: f.dataUrl })), name);
-      ok(`${res.written.length} mapas escritos en workspace/exports/${name}/`);
+      const written = await platform.exports.write(
+        files.map((f) => ({ name: f.name, dataUrl: f.dataUrl })),
+        name,
+      );
+      ok(`${written.length} mapas escritos en ${written[0] ? written[0].path.replace(/\/[^/]+$/, '') : name}`);
       return;
     } catch (error) {
-      err(`No se pudo escribir en el servidor: ${error.message}`);
+      err(`No se pudo escribir la carpeta: ${error.message}`);
     }
   }
   ok(`${files.length} mapas exportados${totalBytes ? ` (${formatBytes(totalBytes)})` : ''}`);
@@ -759,15 +767,14 @@ async function exportSet(doc, { enabled, params, setName, resolution, toServer, 
 /* ================================================================== EXPORTS */
 
 export {
-  api,
   deserializeDoc,
-  downloadProject,
   initFileDrop,
   openExportDialog,
   openFiles,
   openPbrDialog,
   openProjectBrowser,
   placeAsLayer,
-  saveProjectToServer,
+  saveProject,
+  saveProjectFile,
   serializeDoc,
 };

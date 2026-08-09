@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "gimpx",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["public/server.js", "--port", "5173"],
+      "port": 5173
+    },
+    {
+      "name": "gimpx-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/serve-static.mjs", "--port", "5174", "--root", "dist/web"],
+      "port": 5174
+    }
+  ]
+}

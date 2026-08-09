@@ -19,7 +19,9 @@
 import { COMMANDS, bindView, runCommand } from './commands.js';
 import { BLEND_MODES, Doc, LAYER_TYPES, app, clamp, clamp01, createCanvas, ctx2d, debounce, drawScaled, formatBytes, fromHex, histogram, hsvToRgb, isGroup, layerThumbnail, maskThumbnail, parseColor, raf, readFileAsText, rgb, rgbToHsv, toCss, toHex, zoomClamp } from './core.js';
 import { FILTER_GROUPS, filtersInGroup, lastFilterName } from './filters.js';
-import { api, deserializeDoc, initFileDrop, openFiles, placeAsLayer } from './io.js';
+import { deserializeDoc, initFileDrop, openFiles, placeAsLayer } from './io.js';
+import { initPlatform, platform } from './platform.js';
+import { GRADIENTS, PALETTES } from './presets.js';
 import { TOOL_KEYS, TOOL_ORDER, moveTool, registerTools, renderTipPreview } from './tools.js';
 import { clear, closeMenus, el, err, groupedBlendOptions, icon, iconButton, openDialog, openMenu, select as selectCtl, slider, toast } from './ui.js';
 
@@ -2463,6 +2465,11 @@ function initShortcuts(view) {
  */
 
 async function boot() {
+  // Antes que nada: saber dónde estamos corriendo. Los menús y los diálogos se
+  // rotulan con el destino real de "guardar", así que esto no puede llegar
+  // tarde.
+  await initPlatform();
+
   app.loadSettings();
   registerTools();
   if (app._restoreToolId && app.tools.has(app._restoreToolId)) {
@@ -2502,7 +2509,7 @@ async function boot() {
   app.bus.on('doc:layers', () => view.invalidate());
   app.bus.on('color', () => view.invalidate());
 
-  await loadServerAssets();
+  loadPresets();
 
   // Start with something on screen rather than an empty shell.
   const startDoc = new Doc({ width: 1024, height: 1024, name: 'Sin título', background: '#ffffff' });
@@ -2510,32 +2517,20 @@ async function boot() {
   view.fit();
   app.bus.emit('tool', app.tool);
 
-  app.status('GIMPX listo — F1 muestra los atajos de teclado.');
-  console.log('%cGIMPX 1.0', 'color:#8fd8e8;font-weight:600', '— editor de imágenes y texturas');
+  app.status(`GIMPX listo — ${platform.label}. F1 muestra los atajos de teclado.`);
+  if (platform.note) toast(platform.note, 'warn', 6000);
+  console.log('%cGIMPX 1.0', 'color:#8fd8e8;font-weight:600',
+    `— editor de imágenes y texturas · plataforma: ${platform.id}`);
 }
 
-async function loadServerAssets() {
-  const fallbackGradients = [
-    { id: 'fg-bg', name: 'De frente a fondo', stops: null },
-    { id: 'fg-transparent', name: 'De frente a transparente', stops: null },
-  ];
-  try {
-    const [palettes, gradients] = await Promise.all([api.palettes(), api.gradients()]);
-    app.palettes = palettes;
-    app.gradients = gradients.length ? gradients : fallbackGradients;
-  } catch (error) {
-    // Running the page straight off the filesystem is still usable, just
-    // without server-side palettes, projects and exports.
-    console.warn('Servidor no disponible:', error.message);
-    app.palettes = [{
-      id: 'basic',
-      name: 'Básica',
-      colors: ['#000000', '#404040', '#808080', '#c0c0c0', '#ffffff', '#ff0000',
-        '#ff8000', '#ffff00', '#00ff00', '#00ffff', '#0080ff', '#0000ff', '#8000ff', '#ff00ff'],
-    }];
-    app.gradients = fallbackGradients;
-    toast('Servidor no disponible: guardar y exportar al disco están desactivados.', 'warn', 6000);
-  }
+/**
+ * Paletas y degradados vienen del módulo `presets.js`, no de la red: el editor
+ * arranca igual de completo en el servidor, en una web estática y en el
+ * escritorio, sin una sola petición.
+ */
+function loadPresets() {
+  app.palettes = PALETTES;
+  app.gradients = GRADIENTS;
   app.bus.emit('palettes', app.palettes);
 }
 
@@ -2594,10 +2589,14 @@ function wireUnloadGuard() {
 
 boot().catch((error) => {
   console.error('Fallo al arrancar GIMPX:', error);
+  // La plataforma forma parte del diagnóstico: el mismo fallo se ve distinto
+  // en el servidor, en el escritorio y en una página estática.
+  const where = `${platform.id}${platform.note ? ` — ${platform.note}` : ''}`;
   document.body.innerHTML =
     `<div style="padding:40px;font-family:system-ui;color:#e0e6ea;background:#0a0d10;height:100%">
        <h1 style="font-size:20px;margin-bottom:12px">GIMPX no pudo arrancar</h1>
        <pre style="color:#f06e64;white-space:pre-wrap">${String(error && error.stack || error)}</pre>
+       <pre style="color:#8fd8e8;white-space:pre-wrap">Plataforma: ${where}</pre>
      </div>`;
 });
 

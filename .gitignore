@@ -5,3 +5,12 @@ workspace/exports/*
 *.log
 .DS_Store
 Thumbs.db
+
+# Build de la web estática
+dist/
+
+# Neutralino: binarios y biblioteca cliente descargados por `npm run desktop:setup`
+bin/
+public/neutralino.js
+public/neutralino.d.ts
+.tmp/

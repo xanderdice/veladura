@@ -64,6 +64,19 @@ function request(port, method, urlPath, body) {
   });
 }
 
+/** Corre un script de Node hasta el final y devuelve su salida. */
+function run(cmd, args) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    child.on('error', (e) => resolve({ code: -1, out, err: String(e.message) }));
+    child.on('close', (code) => resolve({ code, out, err }));
+  });
+}
+
 async function waitForServer(port, tries = 60) {
   for (let i = 0; i < tries; i++) {
     try {
@@ -109,7 +122,8 @@ async function main() {
     check('index.html se sirve como HTML',
       String(index.headers['content-type']).includes('text/html'), index.headers['content-type']);
 
-    for (const bundle of ['app.js', 'core.js', 'ui.js', 'tools.js', 'filters.js', 'io.js', 'commands.js']) {
+    for (const bundle of ['app.js', 'core.js', 'ui.js', 'tools.js', 'filters.js', 'io.js', 'commands.js',
+      'platform.js', 'presets.js']) {
       const res = await request(port, 'GET', `/${bundle}`);
       check(`GET /${bundle} con MIME de módulo`,
         res.status === 200 && String(res.headers['content-type']).includes('text/javascript'),
@@ -153,6 +167,41 @@ async function main() {
     check('GET /api/gradients',
       gradients.status === 200 && Array.isArray(gradients.json.gradients) && gradients.json.gradients.length > 0,
       gradients.text.slice(0, 120));
+
+    // La API y el navegador tienen que ver exactamente los mismos datos: en la
+    // web estática y en el escritorio no hay API, y el editor carga presets.js
+    // directamente. Si divergen, las paletas cambian según dónde se abra.
+    const presets = await import('./presets.js');
+    check('las paletas de la API salen de presets.js',
+      palettes.json.palettes.length === presets.PALETTES.length
+      && palettes.json.palettes[0].id === presets.PALETTES[0].id,
+      `${palettes.json.palettes.length} vs ${presets.PALETTES.length}`);
+    check('los degradados de la API salen de presets.js',
+      gradients.json.gradients.length === presets.GRADIENTS.length
+      && gradients.json.gradients[0].id === presets.GRADIENTS[0].id,
+      `${gradients.json.gradients.length} vs ${presets.GRADIENTS.length}`);
+
+    /* ------------------------------------------------------ plataformas -- */
+    // El hueco de las globales de Neutralino tiene que responder 200 también
+    // aquí: si diera 404, la detección de plataforma dejaría un error en la
+    // consola cada vez que se abre el editor fuera del escritorio.
+    const globals = await request(port, 'GET', '/__neutralino_globals.js');
+    check('el hueco de las globales de Neutralino se sirve',
+      globals.status === 200 && !globals.text.includes('NL_TOKEN='), `status ${globals.status}`);
+
+    const manifest = await request(port, 'GET', '/manifest.webmanifest');
+    check('GET /manifest.webmanifest instalable',
+      manifest.status === 200
+      && String(manifest.headers['content-type']).includes('application/manifest+json')
+      && manifest.json && Array.isArray(manifest.json.icons) && manifest.json.icons.length > 0,
+      `${manifest.status} ${manifest.headers['content-type']}`);
+
+    for (const icon of ['/icon.png', '/icon-192.png']) {
+      const res = await request(port, 'GET', icon);
+      check(`GET ${icon}`,
+        res.status === 200 && String(res.headers['content-type']).includes('image/png'),
+        `${res.status} ${res.headers['content-type']}`);
+    }
 
     /* -------------------------------------------------------- projects --- */
     const project = {
@@ -222,8 +271,51 @@ async function main() {
     check('GET /api/exports lista archivos',
       exportList.status === 200 && Array.isArray(exportList.json.files), exportList.text.slice(0, 120));
 
+    /* ------------------------------------------------------- build web --- */
+    // El build estático es la plataforma "online": lo que sale de aquí se sube
+    // tal cual a un hosting sin Node, así que se comprueba de verdad en lugar
+    // de confiar en que el script siga haciendo lo mismo.
+    const webOut = path.join(ROOT, 'dist', '.selftest-web');
+    const built = await run(process.execPath, [path.join(ROOT, 'scripts', 'build-web.mjs'), '--out', webOut]);
+    check('scripts/build-web.mjs termina bien', built.code === 0, built.err.slice(0, 200));
+
+    const webFiles = await fsp.readdir(webOut).catch(() => []);
+    for (const needed of ['index.html', '404.html', 'sw.js', 'app.js', 'presets.js', 'platform.js',
+      'manifest.webmanifest', 'icon.png', '__neutralino_globals.js']) {
+      check(`el build web incluye ${needed}`, webFiles.includes(needed), webFiles.join(', ').slice(0, 160));
+    }
+    for (const excluded of ['server.js', 'selftest.js', 'neutralino.js']) {
+      check(`el build web excluye ${excluded}`, !webFiles.includes(excluded), 'sigue estando');
+    }
+
+    const webIndex = await fsp.readFile(path.join(webOut, 'index.html'), 'utf8').catch(() => '');
+    check('el build web registra el service worker', webIndex.includes("serviceWorker.register('sw.js')"));
+    check('el build web se marca como estático', webIndex.includes('GIMPX_STATIC'));
+
+    const sw = await fsp.readFile(path.join(webOut, 'sw.js'), 'utf8').catch(() => '');
+    check('el service worker precachea la aplicación',
+      sw.includes('"app.js"') && sw.includes('"core.js"') && /const VERSION = "[0-9a-f]{12}"/.test(sw),
+      sw.slice(0, 120));
+
+    /* -------------------------------------------------------- escritorio -- */
+    // No se puede arrancar una ventana sin pantalla, pero sí comprobar que la
+    // configuración apunta a donde vive la aplicación: un `documentRoot` mal
+    // puesto sólo se nota al abrir la ventana y verla en blanco.
+    const neuConfig = JSON.parse(await fsp.readFile(path.join(ROOT, 'neutralino.config.json'), 'utf8'));
+    check('neutralino.config.json sirve public/',
+      neuConfig.documentRoot === '/public/' && neuConfig.cli.resourcesPath === '/public/',
+      `${neuConfig.documentRoot} · ${neuConfig.cli.resourcesPath}`);
+    check('el escritorio permite el sistema de archivos y los diálogos',
+      neuConfig.nativeAllowList.includes('filesystem.*') && neuConfig.nativeAllowList.includes('os.*'),
+      neuConfig.nativeAllowList.join(', '));
+    check('el token nativo se guarda antes de usarse',
+      (await fsp.readFile(path.join(__dirname, 'index.html'), 'utf8'))
+        .includes("sessionStorage.setItem('NL_TOKEN'"),
+      'index.html ya no guarda NL_TOKEN: el escritorio perdería la API nativa');
+
     /* ---------------------------------------------------------- limpiar -- */
     await fsp.rm(path.join(ROOT, 'workspace', 'exports', 'autocomprobacion'), { recursive: true, force: true });
+    await fsp.rm(webOut, { recursive: true, force: true });
     ok('limpieza de artefactos temporales');
   } catch (err) {
     bad('la comprobación se interrumpió', err && err.message);
