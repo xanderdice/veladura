@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
-  "applicationId": "org.gimpx.editor",
+  "applicationId": "org.veladura.editor",
   "version": "1.0.0",
   "defaultMode": "window",
   "port": 0,
@@ -23,11 +23,11 @@
     "debug.log"
   ],
   "globalVariables": {
-    "GIMPX_PLATFORM": "desktop"
+    "VELADURA_PLATFORM": "desktop"
   },
   "modes": {
     "window": {
-      "title": "GIMPX — Image & Texture Editor",
+      "title": "Veladura — Image & Texture Editor",
       "width": 1440,
       "height": 900,
       "minWidth": 960,
@@ -45,12 +45,12 @@
     },
     "browser": {
       "globalVariables": {
-        "GIMPX_PLATFORM": "desktop-browser"
+        "VELADURA_PLATFORM": "desktop-browser"
       }
     }
   },
   "cli": {
-    "binaryName": "gimpx",
+    "binaryName": "veladura",
     "resourcesPath": "/public/",
     "extensionsPath": "/extensions/",
     "clientLibrary": "/public/neutralino.js",

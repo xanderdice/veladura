@@ -1,5 +1,5 @@
 /**
- * GIMPX — datos integrados: paletas y degradados
+ * Veladura — datos integrados: paletas y degradados
  *
  * Vive en `public/` y no en el servidor a propósito: el editor tiene que poder
  * arrancar con todas sus paletas cuando no hay ningún servidor detrás (página
@@ -11,8 +11,8 @@
 /** Paletas de muestras integradas. */
 export const PALETTES = [
   {
-    id: 'gimpx-default',
-    name: 'GIMPX Default',
+    id: 'veladura-default',
+    name: 'Veladura Default',
     colors: [
       '#000000', '#404040', '#808080', '#c0c0c0', '#ffffff',
       '#7f0000', '#ff0000', '#ff7f00', '#ffff00', '#7fff00',

@@ -1,5 +1,5 @@
 /**
- * GIMPX — capa de plataforma
+ * Veladura — capa de plataforma
  *
  * El editor corre en tres sitios y el código de la aplicación no debería
  * enterarse de en cuál está:
@@ -258,7 +258,7 @@ async function initNeutralino() {
  */
 function nativeLog(message, level = 'INFO') {
   try {
-    window.Neutralino.debug.log(`[gimpx] ${message}`, level);
+    window.Neutralino.debug.log(`[veladura] ${message}`, level);
   } catch { /* sin cliente nativo todavía: la consola del navegador ya lo tiene */ }
 }
 
@@ -353,7 +353,7 @@ function desktopExports(NL, dir) {
 
 /* ===================================================================== WEB */
 
-const DB_NAME = 'gimpx';
+const DB_NAME = 'veladura';
 const DB_VERSION = 1;
 
 function openDb() {
@@ -458,7 +458,7 @@ function webExports(db) {
       }
       if (state === 'granted') return handle;
     }
-    handle = await window.showDirectoryPicker({ id: 'gimpx-exports', mode: 'readwrite' });
+    handle = await window.showDirectoryPicker({ id: 'veladura-exports', mode: 'readwrite' });
     await storeHandle(handle);
     return handle;
   }
@@ -467,7 +467,7 @@ function webExports(db) {
     supported: available,
     label: 'una carpeta que elijas',
     async chooseFolder() {
-      const handle = await window.showDirectoryPicker({ id: 'gimpx-exports', mode: 'readwrite' });
+      const handle = await window.showDirectoryPicker({ id: 'veladura-exports', mode: 'readwrite' });
       await storeHandle(handle);
       return handle.name;
     },
@@ -494,7 +494,7 @@ function webExports(db) {
 /* ================================================================ SAVE FILE */
 
 /**
- * Guardar un archivo suelto (un .gimpx, un PNG exportado).
+ * Guardar un archivo suelto (un .veladura, un PNG exportado).
  *
  * En el navegador es una descarga. En el escritorio una descarga es poco
  * fiable —cada webview la trata a su manera—, así que ahí se abre el diálogo
@@ -547,7 +547,7 @@ export const platform = {
 async function serverReachable(timeout = 2500) {
   // El build estático se marca a sí mismo: allí no hay API que buscar y la
   // petición sólo dejaría un 404 en la consola de cada visitante.
-  if (window.GIMPX_STATIC) return false;
+  if (window.VELADURA_STATIC) return false;
   if (typeof fetch !== 'function' || location.protocol === 'file:') return false;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
@@ -571,7 +571,7 @@ async function initDesktop() {
   // instalada, así que el trabajo del usuario vive en Documentos.
   let base;
   try {
-    base = `${await NL.os.getPath('documents')}/GIMPX`;
+    base = `${await NL.os.getPath('documents')}/Veladura`;
   } catch (error) {
     nativeLog(`os.getPath('documents') falló (${error.message}); se usa el directorio de la aplicación`, 'WARNING');
     base = `${window.NL_PATH || '.'}/workspace`;

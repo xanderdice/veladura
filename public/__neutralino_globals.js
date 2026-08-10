@@ -1,5 +1,5 @@
 /**
- * GIMPX — hueco para las globales de Neutralino
+ * Veladura — hueco para las globales de Neutralino
  *
  * Neutralino no inyecta sus globales (`NL_PORT`, `NL_TOKEN`, `NL_OS`…) en el
  * HTML: las sirve en la ruta virtual `/__neutralino_globals.js`, que la página

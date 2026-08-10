@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * GIMPX — servidor local completo
+ * Veladura — servidor local completo
  *
  * Sirve esta misma carpeta y expone la API JSON respaldada por `workspace/`.
  * Sin dependencias a propósito: este archivo funciona en un clon recién hecho
@@ -502,7 +502,7 @@ const routes = [
   ['GET', /^\/api\/health$/, async (req, res) => {
     sendJson(res, 200, {
       ok: true,
-      app: 'GIMPX',
+      app: 'Veladura',
       version: VERSION,
       node: process.version,
       platform: process.platform,
@@ -740,7 +740,7 @@ async function main() {
     if (typeof process.send !== 'function') {
       const here = (dir) => path.relative(process.cwd(), dir).replace(/\\/g, '/') || '.';
       console.log('');
-      console.log(`  GIMPX  ${VERSION}${staticOnly ? '  (estático, sin API)' : ''}`);
+      console.log(`  Veladura  ${VERSION}${staticOnly ? '  (estático, sin API)' : ''}`);
       console.log('  ─────────────────────────────────────────');
       console.log(`  Editor      ${url}`);
       if (staticOnly) {

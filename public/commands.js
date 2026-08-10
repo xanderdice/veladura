@@ -1,5 +1,5 @@
 /**
- * GIMPX — Registro central de acciones y sus diálogos
+ * Veladura — Registro central de acciones y sus diálogos
  *
  * Secciones (en orden):
  *   commands
@@ -464,7 +464,7 @@ const SHORTCUT_HELP = [
     [`${modKey}+N`, 'Nueva imagen'],
     [`${modKey}+O`, 'Abrir archivo'],
     [`${modKey}+S`, 'Guardar proyecto'],
-    [`${modKey}+Shift+S`, 'Guardar archivo .gimpx'],
+    [`${modKey}+Shift+S`, 'Guardar archivo .veladura'],
     [`${modKey}+E`, 'Exportar imagen'],
     [`${modKey}+W`, 'Cerrar documento'],
   ]],
@@ -532,12 +532,12 @@ function shortcutsDialog() {
 
 function aboutDialog() {
   openDialog({
-    title: 'Acerca de GIMPX',
+    title: 'Acerca de Veladura',
     body: el('div', {}, [
       el('div.about-hero', {}, [
         el('div', { html: '<svg class="ico ico--xl"><use href="#i-cube"></use></svg>' }),
         el('div', {}, [
-          el('h2', { text: 'GIMPX 1.0' }),
+          el('h2', { text: 'Veladura 1.0' }),
           el('p', { text: 'Editor de imágenes y texturas que corre en localhost. Sin dependencias, sin nube.' }),
         ]),
       ]),
@@ -690,7 +690,7 @@ const COMMANDS = {
   },
   'file.openProject': { label: 'Abrir proyecto guardado…', icon: 'i-cloud', run: () => openProjectBrowser() },
   'file.openProjectFile': {
-    label: 'Abrir proyecto .gimpx…', icon: 'i-open',
+    label: 'Abrir proyecto .veladura…', icon: 'i-open',
     run: () => document.getElementById('project-input').click(),
   },
   'file.place': {
@@ -717,7 +717,7 @@ const COMMANDS = {
     },
   },
   'file.download': {
-    label: 'Guardar archivo .gimpx…', icon: 'i-export', key: `${modKey}+Shift+S`,
+    label: 'Guardar archivo .veladura…', icon: 'i-export', key: `${modKey}+Shift+S`,
     run: () => need() && saveProjectFile(app.doc),
   },
   'file.export': { label: 'Exportar imagen…', icon: 'i-export', key: `${modKey}+E`, run: () => need() && openExportDialog(app.doc) },
@@ -1182,7 +1182,7 @@ const COMMANDS = {
 
   /* ---- help ---- */
   'help.shortcuts': { label: 'Atajos de teclado', icon: 'i-help', key: 'F1', run: () => shortcutsDialog() },
-  'help.about': { label: 'Acerca de GIMPX', icon: 'i-cube', run: () => aboutDialog() },
+  'help.about': { label: 'Acerca de Veladura', icon: 'i-cube', run: () => aboutDialog() },
 };
 
 function rotateImage(angle) {

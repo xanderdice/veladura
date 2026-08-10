@@ -2,13 +2,13 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "gimpx",
+      "name": "veladura",
       "runtimeExecutable": "node",
       "runtimeArgs": ["public/server.js", "--port", "5173"],
       "port": 5173
     },
     {
-      "name": "gimpx-web",
+      "name": "veladura-web",
       "runtimeExecutable": "node",
       "runtimeArgs": ["public/server.js", "--root", "dist/web", "--no-api", "--port", "5174"],
       "port": 5174

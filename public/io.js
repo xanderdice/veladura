@@ -1,5 +1,5 @@
 /**
- * GIMPX — Entrada/salida: almacén de proyectos, archivos y PBR
+ * Veladura — Entrada/salida: almacén de proyectos, archivos y PBR
  *
  * Nada de aquí sabe si detrás hay un servidor Node, el sistema de archivos de
  * Neutralino o IndexedDB: todo pasa por `platform`, que se resuelve una vez al
@@ -29,7 +29,7 @@ function requireStore() {
   const s = platform.store;
   if (!s) {
     throw Object.assign(
-      new Error('Este navegador no permite guardar proyectos; usa "Guardar archivo .gimpx…".'),
+      new Error('Este navegador no permite guardar proyectos; usa "Guardar archivo .veladura…".'),
       { status: 501 },
     );
   }
@@ -39,7 +39,7 @@ function requireStore() {
 /* =================================================================== PROJECT */
 
 /**
- * Project serialisation (.gimpx).
+ * Project serialisation (.veladura).
  *
  * A project is JSON: document metadata plus every layer's bitmap as a base64
  * PNG data URL. PNG keeps alpha and is lossless, and base64 means the whole
@@ -72,7 +72,7 @@ function serializeLayer(layer) {
 function serializeDoc(doc, extra = {}) {
   doc.render(true);
   return {
-    format: 'gimpx-project',
+    format: 'veladura-project',
     version: PROJECT_VERSION,
     name: doc.name,
     width: doc.width,
@@ -128,8 +128,8 @@ async function deserializeLayer(data, w, h) {
 }
 
 async function deserializeDoc(data) {
-  if (!data || data.format !== 'gimpx-project') {
-    throw new Error('Este archivo no es un proyecto GIMPX válido.');
+  if (!data || data.format !== 'veladura-project') {
+    throw new Error('Este archivo no es un proyecto Veladura válido.');
   }
   if (!Array.isArray(data.layers)) {
     throw new Error('El proyecto no contiene una lista de capas legible.');
@@ -165,7 +165,7 @@ async function deserializeDoc(data) {
 
 function projectFileName(doc) {
   const base = (doc.name || 'proyecto').replace(/[^\w\-. ]+/g, '_').trim() || 'proyecto';
-  return `${base}.gimpx`;
+  return `${base}.veladura`;
 }
 
 /* ===================================================================== FILES */
@@ -178,7 +178,7 @@ function projectFileName(doc) {
 /* --------------------------------------------------------------- import -- */
 
 async function openImageFile(file) {
-  if (/\.gimpx$/i.test(file.name) || file.type === 'application/json') {
+  if (/\.veladura$/i.test(file.name) || file.type === 'application/json') {
     const text = await readFileAsText(file);
     const doc = await deserializeDoc(JSON.parse(text));
     doc.name = baseName(file.name);
@@ -457,7 +457,7 @@ async function saveProject(doc = app.doc, { rename = false } = {}) {
   }
 }
 
-/** Escribe el documento como un archivo .gimpx suelto, portable entre plataformas. */
+/** Escribe el documento como un archivo .veladura suelto, portable entre plataformas. */
 async function saveProjectFile(doc = app.doc) {
   if (!doc) { err('No hay ningún documento abierto.'); return; }
   const payload = serializeDoc(doc);

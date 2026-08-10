@@ -1,5 +1,5 @@
 /**
- * GIMPX — Vista, paneles, menús, atajos y arranque
+ * Veladura — Vista, paneles, menús, atajos y arranque
  *
  * Secciones (en orden):
  *   view
@@ -2517,9 +2517,9 @@ async function boot() {
   view.fit();
   app.bus.emit('tool', app.tool);
 
-  app.status(`GIMPX listo — ${platform.label}. F1 muestra los atajos de teclado.`);
+  app.status(`Veladura listo — ${platform.label}. F1 muestra los atajos de teclado.`);
   if (platform.note) toast(platform.note, 'warn', 6000);
-  console.log('%cGIMPX 1.0', 'color:#8fd8e8;font-weight:600',
+  console.log('%cVeladura 1.0', 'color:#8fd8e8;font-weight:600',
     `— editor de imágenes y texturas · plataforma: ${platform.id}`);
 }
 
@@ -2588,13 +2588,13 @@ function wireUnloadGuard() {
 }
 
 boot().catch((error) => {
-  console.error('Fallo al arrancar GIMPX:', error);
+  console.error('Fallo al arrancar Veladura:', error);
   // La plataforma forma parte del diagnóstico: el mismo fallo se ve distinto
   // en el servidor, en el escritorio y en una página estática.
   const where = `${platform.id}${platform.note ? ` — ${platform.note}` : ''}`;
   document.body.innerHTML =
     `<div style="padding:40px;font-family:system-ui;color:#e0e6ea;background:#0a0d10;height:100%">
-       <h1 style="font-size:20px;margin-bottom:12px">GIMPX no pudo arrancar</h1>
+       <h1 style="font-size:20px;margin-bottom:12px">Veladura no pudo arrancar</h1>
        <pre style="color:#f06e64;white-space:pre-wrap">${String(error && error.stack || error)}</pre>
        <pre style="color:#8fd8e8;white-space:pre-wrap">Plataforma: ${where}</pre>
      </div>`;

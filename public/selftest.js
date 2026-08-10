@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Headless check for the server half of GIMPX: `npm run check`.
+ * Headless check for the server half of Veladura: `npm run check`.
  *
  * Boots a real server on an ephemeral port, exercises every route, and cleans
  * up after itself. No browser and no dependencies involved, so this is the
@@ -168,7 +168,7 @@ const TINY_PNG =
 
 async function main() {
   const port = 5100 + Math.floor(Math.random() * 700);
-  console.log(`\n  GIMPX — autocomprobación del servidor (puerto ${port})\n`);
+  console.log(`\n  Veladura — autocomprobación del servidor (puerto ${port})\n`);
 
   const child = spawn(process.execPath, [path.join(__dirname, 'server.js'), '--port', String(port)], {
     cwd: ROOT,
@@ -192,7 +192,7 @@ async function main() {
     /* ---------------------------------------------------------- static --- */
     const index = await request(port, 'GET', '/');
     check('GET / sirve el editor',
-      index.status === 200 && index.text.includes('GIMPX'), `status ${index.status}`);
+      index.status === 200 && index.text.includes('Veladura'), `status ${index.status}`);
     check('index.html se sirve como HTML',
       String(index.headers['content-type']).includes('text/html'), index.headers['content-type']);
 
@@ -237,7 +237,7 @@ async function main() {
       '/..%2fpackage.json',
     ]) {
       const res = await request(port, 'GET', attack);
-      const leaked = res.status === 200 && res.text.includes('"name": "gimpx"');
+      const leaked = res.status === 200 && res.text.includes('"name": "veladura"');
       check(`traversal bloqueado: ${attack}`, !leaked, `status ${res.status}`);
     }
 
@@ -289,7 +289,7 @@ async function main() {
 
     /* -------------------------------------------------------- projects --- */
     const project = {
-      format: 'gimpx-project',
+      format: 'veladura-project',
       version: 2,
       name: 'Autocomprobación',
       width: 64,
@@ -377,7 +377,7 @@ async function main() {
 
     const webIndex = await fsp.readFile(path.join(webOut, 'index.html'), 'utf8').catch(() => '');
     check('el build web registra el service worker', webIndex.includes("serviceWorker.register('sw.js')"));
-    check('el build web se marca como estático', webIndex.includes('GIMPX_STATIC'));
+    check('el build web se marca como estático', webIndex.includes('VELADURA_STATIC'));
 
     const sw = await fsp.readFile(path.join(webOut, 'sw.js'), 'utf8').catch(() => '');
     check('el service worker precachea la aplicación',
@@ -392,7 +392,7 @@ async function main() {
     await withServer(['--root', path.relative(ROOT, webOut).replace(/\\/g, '/'), '--no-api'], async (port) => {
       const home = await request(port, 'GET', '/');
       check('con --root sirve el build en lugar de public/',
-        home.status === 200 && home.text.includes('GIMPX_STATIC'), `status ${home.status}`);
+        home.status === 200 && home.text.includes('VELADURA_STATIC'), `status ${home.status}`);
 
       const api = await request(port, 'GET', '/api/health');
       check('con --no-api no queda ninguna API viva',
@@ -406,7 +406,7 @@ async function main() {
 
       const gone = await request(port, 'GET', '/no-existe.png');
       check('las rutas perdidas usan el 404.html del build',
-        gone.status === 404 && gone.text.includes('GIMPX'), `status ${gone.status}`);
+        gone.status === 404 && gone.text.includes('Veladura'), `status ${gone.status}`);
     });
 
     // Quitar la API no debe destapar el código de las herramientas: lo que

@@ -1,5 +1,5 @@
 /**
- * GIMPX — Las 24 herramientas y el motor de pincel
+ * Veladura — Las 24 herramientas y el motor de pincel
  *
  * Secciones (en orden):
  *   brush-engine

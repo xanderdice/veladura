@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * GIMPX — `npm start`
+ * Veladura — `npm start`
  *
- * Un solo comando deja GIMPX funcionando de las dos formas a la vez: compila
+ * Un solo comando deja Veladura funcionando de las dos formas a la vez: compila
  * el release de escritorio, abre la aplicación ya compilada y levanta el
  * servidor de localhost.
  *
@@ -202,7 +202,7 @@ function shutdown(reason, code) {
   if (shuttingDown) return;
   shuttingDown = true;
 
-  console.log(`\n  Parando GIMPX (${reason})…`);
+  console.log(`\n  Parando Veladura (${reason})…`);
 
   // Al servidor se le pide el cierre por IPC antes de matarlo: así termina de
   // escribir lo que tenga entre manos. Es la única forma en Windows, donde un
@@ -402,7 +402,7 @@ async function main() {
   const binaryName = config.cli.binaryName;
 
   console.log('');
-  console.log(`  GIMPX  ${config.version}`);
+  console.log(`  Veladura  ${config.version}`);
   console.log('  ─────────────────────────────────────────');
 
   /* ------------------------------------------------------------ compilar -- */
@@ -457,7 +457,7 @@ async function main() {
   /* -------------------------------------------------------------- resumen -- */
 
   console.log('');
-  console.log(`  GIMPX  ${config.version}  en marcha`);
+  console.log(`  Veladura  ${config.version}  en marcha`);
   console.log('  ─────────────────────────────────────────');
   if (launched) {
     console.log(`  Escritorio  ${launched.name}`);

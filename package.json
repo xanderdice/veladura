@@ -1,7 +1,7 @@
 {
-  "name": "gimpx",
+  "name": "veladura",
   "version": "1.0.0",
-  "description": "GIMPX — image & texture editor for the browser, the desktop and any static host. GIMP's pipeline, Photoshop's ergonomics, Paint.NET's speed.",
+  "description": "Veladura — image & texture editor for the browser, the desktop and any static host. GIMP's pipeline, Photoshop's ergonomics, Paint.NET's speed.",
   "type": "module",
   "main": "public/server.js",
   "scripts": {

@@ -1,5 +1,5 @@
 /**
- * GIMPX — Primitivas de interfaz: DOM, avisos, menús, diálogos, curva
+ * Veladura — Primitivas de interfaz: DOM, avisos, menús, diálogos, curva
  *
  * Secciones (en orden):
  *   dom

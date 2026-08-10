@@ -1,5 +1,5 @@
 /**
- * GIMPX — Los 66 filtros, su registro y su diálogo
+ * Veladura — Los 66 filtros, su registro y su diálogo
  *
  * Secciones (en orden):
  *   adjust

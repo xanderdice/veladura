@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * GIMPX — todo lo que produce artefactos
+ * Veladura — todo lo que produce artefactos
  *
  * Tres cosas que no son la aplicación pero se derivan de ella: los iconos, el
  * paquete de la web estática y el release de escritorio. Van juntas porque
@@ -192,7 +192,7 @@ function chunk(type, payload) {
   return Buffer.concat([length, body, crc]);
 }
 
-/** @returns {Buffer} un PNG cuadrado de `size` píxeles con el símbolo GIMPX. */
+/** @returns {Buffer} un PNG cuadrado de `size` píxeles con el símbolo Veladura. */
 function iconPng(size) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
@@ -226,7 +226,7 @@ const ICONS = [
 ];
 
 function buildIcons({ quiet = false } = {}) {
-  title('GIMPX iconos');
+  title('Veladura iconos');
   for (const [name, size] of ICONS) {
     const abs = path.join(SOURCE, name);
     const png = iconPng(size);
@@ -261,14 +261,14 @@ const EXCLUDE = new Set([
  */
 function serviceWorker(version, assets) {
   return `/**
- * GIMPX — service worker (generado por public/build.js)
+ * Veladura — service worker (generado por public/build.js)
  *
  * La versión es el hash del contenido del build: al desplegar cambia sola y la
  * caché anterior se borra en 'activate'.
  */
 
 const VERSION = ${JSON.stringify(version)};
-const CACHE = \`gimpx-\${VERSION}\`;
+const CACHE = \`veladura-\${VERSION}\`;
 const ASSETS = ${JSON.stringify(assets, null, 2)};
 
 self.addEventListener('install', (event) => {
@@ -327,7 +327,7 @@ const REGISTER = `
   // Esta copia se sirve sin Node detrás, así que el editor puede ahorrarse la
   // petición a /api/health que hace para detectar el servidor local: en un
   // hosting estático sólo produciría un 404 en cada carga.
-  window.GIMPX_STATIC = true;
+  window.VELADURA_STATIC = true;
 
   // Sólo en el build estático: en el servidor local y en el escritorio no hay
   // service worker que registrar, y una caché ahí sólo serviría archivos viejos.
@@ -386,7 +386,7 @@ async function buildWeb(outDir) {
   await fsp.copyFile(indexPath, path.join(outDir, '404.html'));
   await fsp.writeFile(path.join(outDir, '.nojekyll'), '', 'utf8');
 
-  title(`GIMPX web  ${version}`);
+  title(`Veladura web  ${version}`);
   console.log(`  Salida      ${here(outDir)}`);
   console.log(`  Archivos    ${files.length + 3} (${formatBytes(total)})`);
   console.log(`  Excluidos   ${all.filter((f) => EXCLUDE.has(f)).join(', ') || '—'}`);
@@ -435,7 +435,7 @@ function cleanOutput(dir) {
       // En Windows un ejecutable en marcha no se puede borrar. Decirlo así es
       // mucho más útil que un EPERM con una ruta.
       if (['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) {
-        fail(`No se pudo borrar ${entry}: parece que GIMPX está abierto.`,
+        fail(`No se pudo borrar ${entry}: parece que Veladura está abierto.`,
           'Cierra la ventana y vuelve a intentarlo.');
       }
       throw error;
@@ -497,7 +497,7 @@ async function buildDesktop() {
     for (const [, exe] of produced) fs.chmodSync(exe, 0o755);
   }
 
-  title(`GIMPX escritorio  ${config.version}`);
+  title(`Veladura escritorio  ${config.version}`);
   for (const [label, exe] of produced) {
     console.log(`  ${label.padEnd(24)} ${path.basename(exe)}  ${formatBytes(fs.statSync(exe).size)}`);
   }

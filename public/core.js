@@ -1,5 +1,5 @@
 /**
- * GIMPX — Modelo de imagen y matemáticas de píxel
+ * Veladura — Modelo de imagen y matemáticas de píxel
  *
  * Secciones (en orden):
  *   util
@@ -2683,7 +2683,7 @@ function anchorOffset(anchor, axis, delta) {
  * stays one-directional: main.js wires UI onto state, never the other way.
  */
 
-const STORAGE_KEY = 'gimpx.settings.v1';
+const STORAGE_KEY = 'veladura.settings.v1';
 
 class Bus {
   constructor() { this.map = new Map(); }
